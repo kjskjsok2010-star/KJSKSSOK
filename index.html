@@ -1,0 +1,2067 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>크로노스의 비밀 연구실 - 얼티밋 마스터 에디션</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #05070b;
+            color: #e2e8f0;
+            user-select: none;
+            overflow-x: hidden;
+        }
+        .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+
+        /* 연구실 메인 뷰포트 */
+        .room-viewport {
+            background: radial-gradient(circle at 50% 42%, #172033 0%, #0b101b 68%, #04060a 100%);
+            box-shadow: inset 0 0 110px rgba(0, 0, 0, 0.96);
+            position: relative;
+            overflow: hidden;
+            transition: background 0.6s ease;
+        }
+        .power-restored-bg {
+            background: radial-gradient(circle at 50% 42%, #1e2d47 0%, #0f1829 68%, #050810 100%);
+        }
+
+        /* 페널티 화면 진동 및 붉은 경고 플래시 */
+        @keyframes shakeScreen {
+            0%, 100% { transform: translate(0, 0); }
+            15% { transform: translate(-8px, 4px); }
+            30% { transform: translate(8px, -4px); }
+            45% { transform: translate(-6px, -3px); }
+            60% { transform: translate(6px, 3px); }
+            75% { transform: translate(-4px, 2px); }
+        }
+        .penalty-shake {
+            animation: shakeScreen 0.45s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        @keyframes redFlash {
+            0% { opacity: 0.75; }
+            100% { opacity: 0; }
+        }
+        .penalty-flash-overlay {
+            pointer-events: none;
+            background: radial-gradient(circle, rgba(220, 38, 38, 0.45) 0%, rgba(153, 27, 27, 0.8) 100%);
+            animation: redFlash 0.65s ease-out forwards;
+        }
+
+        /* 부유 먼지 파티클 */
+        @keyframes floatDust {
+            0% { transform: translateY(0) translateX(0); opacity: 0.12; }
+            50% { transform: translateY(-28px) translateX(14px); opacity: 0.5; }
+            100% { transform: translateY(-56px) translateX(-10px); opacity: 0.08; }
+        }
+        .dust-particle {
+            position: absolute;
+            background: rgba(253, 224, 71, 0.35);
+            border-radius: 50%;
+            pointer-events: none;
+            animation: floatDust linear infinite;
+        }
+
+        /* 인터랙티브 오브젝트 호버 */
+        .interactive-obj {
+            cursor: pointer;
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease;
+        }
+        .interactive-obj:hover {
+            transform: scale(1.025);
+            filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.48));
+        }
+        .interactive-obj:active { transform: scale(0.98); }
+
+        /* UV 형광 잉크 효과 */
+        .uv-hidden { opacity: 0.05; transition: all 0.5s ease; }
+        .uv-revealed {
+            opacity: 1 !important;
+            color: #e9d5ff;
+            text-shadow: 0 0 8px #a855f7, 0 0 18px #7e22ce;
+        }
+
+        /* 인벤토리 슬롯 활성화 */
+        .inv-slot-selected {
+            border-color: #f59e0b !important;
+            background-color: rgba(245, 158, 11, 0.24) !important;
+            box-shadow: 0 0 16px rgba(245, 158, 11, 0.5);
+            transform: translateY(-2px);
+        }
+
+        @keyframes fadeInScene {
+            from { opacity: 0; transform: scale(0.985); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        .scene-animate { animation: fadeInScene 0.25s ease-out forwards; }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #090d16; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    </style>
+</head>
+<body id="game-body" class="min-h-screen flex flex-col justify-between p-2 sm:p-3 max-w-6xl mx-auto">
+
+    <!-- 붉은 경고 플래시 오버레이 -->
+    <div id="flash-overlay" class="hidden fixed inset-0 z-40 penalty-flash-overlay"></div>
+
+    <!-- 3연속 오답 30초 락아웃(Lockout) 오버레이 -->
+    <div id="lockout-overlay" class="hidden fixed inset-0 z-50 bg-red-950/90 backdrop-blur-md flex flex-col items-center justify-center p-4 text-center">
+        <div class="bg-slate-950 border-2 border-red-500 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div class="text-5xl animate-bounce">🚨</div>
+            <h2 class="text-xl sm:text-2xl font-black text-red-400 tracking-tight">보안 시스템 강제 락아웃!</h2>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                3회 연속 보안 오류로 인해 연구실 전체 제어 인터페이스가 일시 동결되었습니다.
+            </p>
+            <div class="bg-red-950/60 border border-red-500/50 rounded-xl py-3 px-4">
+                <span class="text-xs text-red-300 block mb-1">시스템 복구까지 남은 시간</span>
+                <span id="lockout-timer-text" class="font-mono-code text-4xl font-black text-white">30s</span>
+            </div>
+            <p class="text-[11px] text-slate-400">무작위 대입을 멈추고 단서를 정밀 분석하세요.</p>
+        </div>
+    </div>
+
+    <!-- 상단 헤더: 타이틀, 경보 게이지, 시점 표시, 타이머, 유틸리티 -->
+    <header class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/95 border border-slate-700/90 rounded-xl px-3.5 py-2 shadow-xl mb-2">
+        <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-lg bg-amber-500/20 border border-amber-500/50 flex items-center justify-center text-amber-400 font-bold text-lg">
+                ⏳
+            </div>
+            <div>
+                <div class="flex items-center gap-1.5">
+                    <h1 class="text-sm sm:text-base font-extrabold tracking-tight text-amber-100">크로노스의 비밀 연구실</h1>
+                    <span class="px-1.5 py-0.5 text-[10px] font-black bg-red-950 text-red-300 border border-red-600/80 rounded">ULTIMATE</span>
+                </div>
+                <div class="flex items-center gap-3 text-[11px]">
+                    <span id="power-indicator" class="flex items-center gap-1 text-rose-400">
+                        <span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span> 전력 차단
+                    </span>
+                    <span id="streak-indicator" class="text-slate-400">연속오류: 0/3</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 경보 게이지 바 (100% 도달 시 게임 오버) -->
+        <div class="flex flex-col w-36 sm:w-44 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1">
+            <div class="flex justify-between text-[10px] font-bold mb-0.5">
+                <span class="text-red-400">🚨 보안 경보도</span>
+                <span id="alarm-percent-text" class="font-mono-code text-red-300">0%</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div id="alarm-bar-fill" class="h-full bg-gradient-to-r from-amber-500 via-orange-500 to-red-600 transition-all duration-300" style="width: 0%;"></div>
+            </div>
+        </div>
+
+        <!-- 현재 방위 표시 -->
+        <div class="hidden md:flex items-center gap-2 bg-slate-950/90 px-3 py-1 rounded-full border border-slate-700">
+            <span id="compass-badge" class="text-xs font-mono-code font-bold text-amber-400">N</span>
+            <span id="current-view-label" class="text-xs font-medium text-slate-200">북쪽: 탈출구 & 성좌 자물쇠</span>
+        </div>
+
+        <!-- 타이머 및 컨트롤 버튼 -->
+        <div class="flex items-center gap-1.5">
+            <div class="bg-slate-950 border border-slate-700 px-2.5 py-1 rounded-lg flex items-center gap-1">
+                <span class="text-amber-400 text-xs">⏱️</span>
+                <span id="timer-display" class="font-mono-code text-xs sm:text-sm font-bold text-amber-300">00:00</span>
+            </div>
+
+            <button onclick="openHintModal()" class="px-2.5 py-1 rounded-lg bg-indigo-600/90 hover:bg-indigo-500 text-white text-xs font-bold transition flex items-center gap-1 shadow">
+                <span>💡</span><span>힌트</span>
+            </button>
+
+            <button id="btn-bgm" onclick="toggleBGM()" title="긴장감 배경음 켜기/끄기" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-200 transition">
+                <span id="bgm-icon">🎵 OFF</span>
+            </button>
+
+            <button id="btn-sound" onclick="toggleSound()" title="효과음 켜기/끄기" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs text-slate-200 transition">
+                <span id="sound-icon">🔊</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- 메인 게임 뷰포트 -->
+    <main class="relative flex-1 flex flex-col justify-center">
+        <div id="viewport-box" class="room-viewport w-full h-[380px] sm:h-[450px] md:h-[480px] rounded-2xl border-2 border-slate-700/90 shadow-2xl relative flex items-center justify-center">
+            <div id="dust-container" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+
+            <!-- 모바일용 방위 배지 -->
+            <div class="md:hidden absolute top-2.5 left-3 z-20 bg-slate-950/90 px-2.5 py-0.5 rounded-full border border-slate-700 text-[11px] text-amber-300 font-bold" id="mobile-view-label">
+                북쪽 (N)
+            </div>
+
+            <!-- 장착 중인 아이템 표시 배너 -->
+            <div id="equipped-banner" class="hidden absolute top-2.5 left-1/2 -translate-x-1/2 z-20 bg-amber-950/95 border border-amber-500 text-amber-200 px-3 py-1 rounded-full text-xs font-medium shadow-lg flex items-center gap-2">
+                <span>장착됨:</span>
+                <strong id="equipped-item-name" class="text-amber-400">없음</strong>
+                <button onclick="deselectItem()" class="ml-1 text-slate-400 hover:text-white underline text-[11px]">해제</button>
+            </div>
+
+            <!-- 4방향 씬 컨테이너 -->
+            <div id="scene-container" class="w-full h-full flex items-center justify-center p-4 sm:p-8 z-10"></div>
+
+            <!-- 좌측 회전 버튼 -->
+            <button onclick="turnLeft()" aria-label="왼쪽 시점" class="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-slate-900/90 hover:bg-amber-600 border border-slate-600 hover:border-amber-300 text-white flex items-center justify-center shadow-xl transition transform hover:scale-105 active:scale-95">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+
+            <!-- 우측 회전 버튼 -->
+            <button onclick="turnRight()" aria-label="오른쪽 시점" class="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-slate-900/90 hover:bg-amber-600 border border-slate-600 hover:border-amber-300 text-white flex items-center justify-center shadow-xl transition transform hover:scale-105 active:scale-95">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/></svg>
+            </button>
+
+            <!-- 하단 나침반 방위 선택 탭 -->
+            <div class="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-20 flex gap-1 bg-slate-950/90 p-1 rounded-xl border border-slate-700/90 backdrop-blur-sm">
+                <button onclick="setView(0)" id="nav-btn-0" class="px-2.5 py-1 rounded-lg text-xs font-bold transition">북 (N)</button>
+                <button onclick="setView(1)" id="nav-btn-1" class="px-2.5 py-1 rounded-lg text-xs font-bold transition">동 (E)</button>
+                <button onclick="setView(2)" id="nav-btn-2" class="px-2.5 py-1 rounded-lg text-xs font-bold transition">남 (S)</button>
+                <button onclick="setView(3)" id="nav-btn-3" class="px-2.5 py-1 rounded-lg text-xs font-bold transition">서 (W)</button>
+            </div>
+        </div>
+    </main>
+
+    <!-- 하단 컨트롤 영역: 조사 로그 + 인벤토리 -->
+    <footer class="mt-2 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
+        <!-- 조사 기록 메시지 박스 -->
+        <div class="lg:col-span-5 bg-slate-900/95 border border-slate-700 rounded-xl p-3 flex flex-col justify-between min-h-[112px] shadow-lg">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-1 mb-1">
+                <span class="text-xs font-bold text-amber-400 flex items-center gap-1.5">
+                    <span>📋</span> 연구실 탐색 로그
+                </span>
+                <span id="progress-badge" class="text-xs text-emerald-400 font-mono-code font-bold">해독률: 0%</span>
+            </div>
+            <p id="message-box" class="text-xs sm:text-sm text-slate-100 leading-relaxed">
+                크로노스 박사의 지하 연구실에 갇혔습니다. 오답을 입력하면 경보 게이지가 상승하고 시간이 추가되니 신중히 추리하세요!
+            </p>
+        </div>
+
+        <!-- 인벤토리 바 (10칸) -->
+        <div class="lg:col-span-7 bg-slate-900/95 border border-slate-700 rounded-xl p-3 flex flex-col justify-between min-h-[112px] shadow-lg">
+            <div class="flex flex-wrap items-center justify-between gap-1 border-b border-slate-800 pb-1 mb-1.5">
+                <span class="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                    <span>🎒</span> 인벤토리 (클릭: 장착 / 다른 아이템 클릭: 조합)
+                </span>
+                <button id="btn-inspect-item" onclick="inspectSelectedItem()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-amber-600/80 border border-slate-600 text-[11px] text-amber-200 font-medium transition disabled:opacity-40" disabled>
+                    🔍 선택 아이템 상세보기
+                </button>
+            </div>
+            <div id="inventory-grid" class="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+                <!-- 10칸 인벤토리 슬롯 -->
+            </div>
+        </div>
+    </footer>
+
+    <!-- ==================== 모달 창 영역 ==================== -->
+
+    <!-- 1. 퍼즐 및 상세 확대(Zoom-in) 모달 -->
+    <div id="puzzle-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-slate-900 border-2 border-slate-600 rounded-2xl max-w-lg w-full p-4 sm:p-5 shadow-2xl relative max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-2.5 mb-3.5">
+                <h3 id="modal-title" class="text-base sm:text-lg font-bold text-amber-300">정밀 조사</h3>
+                <button onclick="closeModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center font-bold">✕</button>
+            </div>
+            <div id="modal-body" class="space-y-3.5"></div>
+        </div>
+    </div>
+
+    <!-- 2. 단계별 힌트 모달 -->
+    <div id="hint-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-indigo-500/80 rounded-2xl max-w-lg w-full p-5 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-700 pb-2.5 mb-3">
+                <h3 class="text-base sm:text-lg font-bold text-indigo-300 flex items-center gap-2">
+                    <span>💡</span> 15단계 추리 가이드 (힌트)
+                </h3>
+                <button onclick="closeHintModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center font-bold">✕</button>
+            </div>
+            <p class="text-xs text-slate-400 mb-2.5">힌트 열람 횟수는 최종 등급 판정에 감점 요인으로 반영됩니다.</p>
+            <div id="hint-list" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+            <div class="mt-4 pt-2.5 border-t border-slate-800 flex justify-between items-center">
+                <span id="hint-count-label" class="text-xs text-indigo-300">누적 힌트 열람: 0회</span>
+                <button onclick="closeHintModal()" class="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-bold">닫기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 시작 인트로 모달 -->
+    <div id="intro-modal" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-amber-500/60 rounded-2xl max-w-lg w-full p-6 text-center shadow-2xl space-y-4">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-amber-500/20 border border-amber-400 flex items-center justify-center text-3xl">
+                🔬
+            </div>
+            <h2 class="text-2xl sm:text-3xl font-black text-amber-200">크로노스의 비밀 연구실</h2>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                최고 난이도 <strong>얼티밋 마스터 에디션</strong>에 오신 것을 환영합니다.<br>
+                화학 연산, 모스·2진수 변환, 광학 프리즘, 천문 성좌 자물쇠, 오실로스코프, 피보나치 역산 금고까지 <strong>15단계 복합 퍼즐</strong>을 돌파하세요!
+            </p>
+            <div class="bg-red-950/40 border border-red-500/50 rounded-xl p-3 text-left text-xs text-red-200 space-y-1">
+                <p class="font-bold text-red-400">⚠️ 강화된 3중 페널티 경고</p>
+                <p>• 오답/오조작 시 <strong>경보 게이지(+15~25%)</strong> 상승 및 <strong>시간(+30~60초)</strong> 추가!</p>
+                <p>• <strong>3연속 오답</strong> 시 30초간 전체 조작이 강제 락아웃(동결)됩니다.</p>
+                <p>• 경보 게이지 <strong>100% 도달</strong> 시 연구실이 완전 봉쇄되어 게임 오버됩니다.</p>
+            </div>
+            <button onclick="startGame()" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-slate-950 font-black text-base shadow-lg transition transform hover:scale-[1.02]">
+                연구실 잠입 시작
+            </button>
+        </div>
+    </div>
+
+    <!-- 4. 게임 오버 (연구실 완전 봉쇄) 모달 -->
+    <div id="gameover-modal" class="hidden fixed inset-0 z-50 bg-red-950/95 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-950 border-2 border-red-600 rounded-2xl max-w-md w-full p-6 text-center shadow-2xl space-y-4">
+            <div class="text-5xl">🔒</div>
+            <h2 class="text-2xl sm:text-3xl font-black text-red-400">보안 경보 100% — 연구실 봉쇄</h2>
+            <p id="gameover-reason" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                반복된 보안 침해 시도로 인해 연구실의 모든 격벽과 산소 공급이 차단되었습니다.
+            </p>
+            <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-slate-400">
+                경과 시간: <strong id="go-time" class="text-slate-200 font-mono-code">00:00</strong> | 힌트 열람: <strong id="go-hints" class="text-slate-200">0회</strong>
+            </div>
+            <button onclick="resetGame()" class="w-full py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-black text-base shadow-lg transition">
+                처음부터 다시 도전하기
+            </button>
+        </div>
+    </div>
+
+    <!-- 5. 탈출 성공 결과창 모달 -->
+    <div id="victory-modal" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-slate-900 border-2 border-emerald-500/80 rounded-2xl max-w-lg w-full p-6 text-center shadow-2xl space-y-4">
+            <div class="text-4xl">🏆</div>
+            <h2 class="text-2xl sm:text-3xl font-black text-emerald-300">비밀 연구실 완벽 탈출!</h2>
+            <p class="text-xs sm:text-sm text-slate-300">
+                15단계의 극악한 보안 프로토콜을 모두 돌파하고 연구실을 탈출했습니다!
+            </p>
+            <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-3">
+                <div class="flex items-center justify-center gap-3">
+                    <span class="text-sm text-slate-400">최종 탐정 등급</span>
+                    <span id="final-rank" class="text-4xl font-black text-amber-400 drop-shadow">S</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800 text-center">
+                    <div>
+                        <span class="text-[10px] text-slate-400 block">최종 기록</span>
+                        <span id="final-time" class="font-mono-code text-base font-bold text-slate-100">00:00</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-slate-400 block">최종 경보도</span>
+                        <span id="final-alarm" class="font-mono-code text-base font-bold text-red-400">0%</span>
+                    </div>
+                    <div>
+                        <span class="text-[10px] text-slate-400 block">힌트 사용</span>
+                        <span id="final-hints" class="font-mono-code text-base font-bold text-indigo-400">0회</span>
+                    </div>
+                </div>
+            </div>
+            <button onclick="resetGame()" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-slate-950 font-black text-base shadow-lg transition">
+                기록 경신 재도전
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /* =========================================================================
+           1. Web Audio API 효과음 & 사이렌 & 앰비언트 BGM 엔진
+           ========================================================================= */
+        class AudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.bgmPlaying = false;
+                this.bgmInterval = null;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+            }
+            playTone(freq, type, duration, vol = 0.14, slideFreq = null) {
+                if (this.muted) return;
+                try {
+                    this.init();
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    if (slideFreq) osc.frequency.exponentialRampToValueAtTime(slideFreq, this.ctx.currentTime + duration);
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + duration);
+                } catch (e) {}
+            }
+            click() { this.playTone(540, 'sine', 0.06, 0.1, 340); }
+            switchView() { this.playTone(240, 'triangle', 0.12, 0.09, 170); }
+            pickup() {
+                this.playTone(587.33, 'sine', 0.1, 0.14);
+                setTimeout(() => this.playTone(880, 'sine', 0.18, 0.14), 80);
+            }
+            combine() {
+                this.playTone(440, 'triangle', 0.12, 0.14);
+                setTimeout(() => this.playTone(659.25, 'triangle', 0.12, 0.14), 90);
+                setTimeout(() => this.playTone(987.77, 'sine', 0.22, 0.16), 180);
+            }
+            acidFizz() {
+                this.playTone(190, 'sawtooth', 0.45, 0.12, 640);
+            }
+            siren() {
+                this.playTone(320, 'sawtooth', 0.25, 0.18, 520);
+                setTimeout(() => this.playTone(520, 'sawtooth', 0.28, 0.18, 280), 220);
+            }
+            unlock() {
+                [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+                    setTimeout(() => this.playTone(n, 'sine', 0.22, 0.15), i * 85);
+                });
+            }
+            toggleBGM() {
+                this.init();
+                this.bgmPlaying = !this.bgmPlaying;
+                if (this.bgmPlaying) {
+                    const bassNotes = [110, 110, 130.81, 98.00, 110, 110, 146.83, 103.83];
+                    let step = 0;
+                    this.bgmInterval = setInterval(() => {
+                        if (!this.muted && this.bgmPlaying) {
+                            this.playTone(bassNotes[step % bassNotes.length], 'triangle', 0.75, 0.045);
+                            if (step % 4 === 2) this.playTone(440, 'sine', 0.3, 0.02);
+                            step++;
+                        }
+                    }, 850);
+                } else {
+                    clearInterval(this.bgmInterval);
+                }
+                return this.bgmPlaying;
+            }
+        }
+        const sfx = new AudioEngine();
+
+        /* =========================================================================
+           2. 아이템 데이터베이스 및 방위 정의
+           ========================================================================= */
+        const DIRECTIONS = [
+            { code: 'N', name: '북쪽: 탈출구 · 성좌 자물쇠 · 환기구 · 필름 판독기' },
+            { code: 'E', name: '동쪽: 고서적 책장 · 주기율표 · 2중 잠금 금고' },
+            { code: 'S', name: '남쪽: 대형 괘종시계 · 칠판 · 모스 부호표 · 배전반' },
+            { code: 'W', name: '서쪽: 연구원 책상 · 화학 시약대 · 레이저 프리즘 · 오실로스코프' }
+        ];
+
+        const ITEM_DB = {
+            memo_a: {
+                id: 'memo_a', name: '찢어진 메모 A', icon: '📄',
+                desc: '반으로 찢어진 실험 메모의 왼쪽 조각입니다. 다른 조각과 결합하세요.',
+                detail: '【메모 조각 A】\n"강산성 부식제 제조 원칙:\n1) 중화점(pH 7.0)을 먼저 맞추기 위해 강염기(pH 11)와 강산(pH 3)을 순서대로 투입..."'
+            },
+            memo_b: {
+                id: 'memo_b', name: '찢어진 메모 B', icon: '📃',
+                desc: '반으로 찢어진 실험 메모의 오른쪽 조각입니다. 메모 A와 결합하세요.',
+                detail: '【메모 조각 B】\n"...투입한 직후, 마지막 3단계로 완충 촉매제(시약 A)를 떨어뜨리면 왕수 부식제가 완성된다.\n(순서가 틀리면 즉시 폭발함!)"'
+            },
+            memo_full: {
+                id: 'memo_full', name: '복원된 화학 레시피', icon: '📜',
+                desc: '완전히 복원된 부식제 제조법입니다. [상세보기]로 정확한 순서를 확인하세요.',
+                detail: '【완전 복원된 화학 레시피】\n• 강염기 시약 B (pH 11) → 강산 시약 C (pH 3) → 완충 촉매제 시약 A 순서로 3단계 투입!\n• 주의: 다른 순서로 혼합 시 폭발과 함께 보안 경보가 울립니다.'
+            },
+            acid_flask: {
+                id: 'acid_flask', name: '강산성 부식 용액', icon: '🧪',
+                desc: '녹슨 금속을 순식간에 녹이는 왕수 계열 부식 용액입니다.',
+                detail: '북쪽(N) 상단의 녹슨 천장 환기구 자물쇠에 사용하면 부식시켜 열 수 있습니다.'
+            },
+            microfilm: {
+                id: 'microfilm', name: '보안 마이크로필름', icon: '🎞️',
+                desc: '초소형 고밀도 필름입니다. 북쪽(N) 마이크로필름 판독기에 삽입하세요.',
+                detail: '육안 판독 불가. 북쪽 벽면의 마이크로필름 판독기에 장착 후 클릭하세요.'
+            },
+            screwdriver: {
+                id: 'screwdriver', name: '정밀 십자 드라이버', icon: '🪛',
+                desc: '레이저 광학 장치에서 획득한 절연 십자 드라이버입니다.',
+                detail: '남쪽(S) 괘종시계 하단의 나사로 고정된 배터리 수납함 덮개를 열 수 있습니다.'
+            },
+            uv_empty: {
+                id: 'uv_empty', name: '방전된 UV 손전등', icon: '🔦',
+                desc: '배터리가 빠져 작동하지 않는 특수 자외선 손전등입니다.',
+                detail: '9V 특수 리튬 배터리를 구해 인벤토리에서 결합해야 합니다.'
+            },
+            battery: {
+                id: 'battery', name: '9V 리튬 배터리', icon: '🔋',
+                desc: '괘종시계 하단에서 회수한 고출력 배터리입니다.',
+                detail: '방전된 UV 손전등과 결합하여 전원을 공급하세요.'
+            },
+            uv_ready: {
+                id: 'uv_ready', name: '작동하는 UV 라이트', icon: '🟣',
+                desc: '자외선(365nm)이 정상 출력되는 특수 라이트입니다. 칠판의 형광 잉크를 비추세요.',
+                detail: '남쪽(S)의 특수 연구 칠판에 사용하면 숨겨진 수학 공식과 성좌 단서가 드러납니다.'
+            },
+            dial_key: {
+                id: 'dial_key', name: '금고 로터리 다이얼 키', icon: '⚙️',
+                desc: '괘종시계 동기화로 얻은 금고 전용 톱니 다이얼 손잡이입니다.',
+                detail: '동쪽(E) 중장갑 금고의 로터리 다이얼 홈에 장착할 수 있습니다.'
+            },
+            osc_chip: {
+                id: 'osc_chip', name: '오실로스코프 동기화 칩', icon: '💾',
+                desc: '천문 성좌 자물쇠에서 얻은 주파수 제어 마이크로칩입니다.',
+                detail: '서쪽(W) 오실로스코프에 장착한 뒤 파형(70Hz / 45V / 180°)을 동기화하세요.'
+            },
+            master_card: {
+                id: 'master_card', name: '마스터 보안 카드키', icon: '💳',
+                desc: '최종 탈출구 카드 리더기를 통과할 수 있는 마스터 카드키입니다.',
+                detail: '북쪽(N) 탈출구 제어반에 카드키를 태그하고 최종 4자리 코드를 입력하세요.'
+            },
+            keypad_memo: {
+                id: 'keypad_memo', name: '최종 탈출 코드 메모', icon: '🗝️',
+                desc: '금고 최심부에서 발견한 최종 탈출 코드가 적힌 기밀 쪽지입니다.',
+                detail: '【최종 탈출구 키패드 인증 코드】\n▶ 8 5 1 4\n(마스터 카드키와 함께 북쪽 탈출구에 입력)'
+            }
+        };
+
+        /* =========================================================================
+           3. 게임 전체 상태 관리 (15단계 체인 & 3중 페널티)
+           ========================================================================= */
+        let state = {};
+
+        function initGameState() {
+            state = {
+                currentView: 0, // 0:N, 1:E, 2:S, 3:W
+                inventory: [],
+                selectedItem: null,
+
+                // 15단계 퍼즐 플래그
+                flags: {
+                    foundMemoA: false,          // [W] 서류철에서 메모 A 획득
+                    foundMemoB: false,          // [E] 책장에서 메모 B 획득
+                    memoCombined: false,        // [1] 메모 A+B 결합
+                    acidCrafted: false,         // [2] 시약대 pH 연산 (B->C->A) -> 부식 용액
+                    ventOpened: false,          // [3] 북쪽 환기구 부식 -> 마이크로필름 & 전압 단서 획득
+                    powerRestored: false,       // [4] 남쪽 모스 부호(CF=207 -> 11001111) 배전반 복구
+                    filmAnalyzed: false,        // [5] 북쪽 판독기에 마이크로필름 삽입 -> Cr(24) & 연도(2026) 단서 확인
+                    laserSolved: false,         // [6] 서쪽 레이저 프리즘(45°, 135°, 90°, 마젠타) -> 드라이버 획득
+                    foundUvEmpty: false,        // [W] 책상 서랍에서 방전 UV 손전등 획득 (전력 복구 후 개방)
+                    clockBatteryTaken: false,   // [7-A] 드라이버로 시계 하단 열기 -> 리튬 배터리
+                    clockSolved: false,         // [7-B] 시계 04:20 + 태엽 5회 -> 금고 다이얼 키
+                    uvAssembled: false,         // [8-A] UV 손전등 + 배터리 결합
+                    uvBoardRevealed: false,     // [8-B] 남쪽 칠판에 UV 사용 -> 다이얼 수식(42,17,88) & 성좌 단서(7394)
+                    astroSolved: false,         // [9] 북쪽 천문 성좌 4단 자물쇠(7394) -> 오실로스코프 칩
+                    oscSolved: false,           // [10] 서쪽 오실로스코프 동기화(70Hz, 45V, 180도) -> 금고 1차 해제
+                    safeDialSolved: false,      // [11-A] 동쪽 금고 로터리 다이얼(R42-L17-R88)
+                    safeFiboSolved: false,      // [11-B] 동쪽 금고 2차 피보나치 역산(123) -> 마스터 카드키 & 코드 메모
+                    doorCodeVerified: false,    // [12-A] 탈출구 코드 8514
+                    doorCardVerified: false     // [12-B] 탈출구 마스터 카드키
+                },
+
+                // 미니게임 작업 데이터
+                chemSequence: [],
+                breakerBits: [0, 0, 0, 0, 0, 0, 0, 0], // 목표: 11001111 (0xCF = 207)
+                laserMirrors: [0, 45, 0],              // 목표: [45, 135, 90]
+                laserFilter: 'NONE',                   // 목표: 'MAGENTA'
+                clockHour: 12,
+                clockMinute: 0,
+                clockWinds: 0,
+                astroDigits: [0, 0, 0, 0],             // 목표: 7394
+                oscChipInserted: false,
+                oscFreq: 50,                           // 목표: 70
+                oscVolt: 30,                           // 목표: 45
+                oscPhase: 90,                          // 목표: 180
+                dialInserted: false,
+                dialStep: 0,
+                dialValue: 0,
+                doorKeypadInput: "",
+
+                // 페널티 & 타이머 & 통계
+                alarmLevel: 0,          // 0 ~ 100%
+                consecutiveErrors: 0,   // 3연속 오답 시 30초 락아웃
+                lockoutRemaining: 0,
+                lockoutInterval: null,
+                secondsElapsed: 0,
+                timerInterval: null,
+                hintsViewed: 0,
+                isGameOver: false
+            };
+        }
+
+        /* =========================================================================
+           4. 초기화 및 페널티 시스템 코어
+           ========================================================================= */
+        window.onload = function() {
+            initGameState();
+            createDust();
+            renderAll();
+        };
+
+        function createDust() {
+            const c = document.getElementById('dust-container');
+            c.innerHTML = '';
+            for (let i = 0; i < 22; i++) {
+                const d = document.createElement('div');
+                d.className = 'dust-particle';
+                const sz = Math.random() * 3 + 1;
+                d.style.width = `${sz}px`;
+                d.style.height = `${sz}px`;
+                d.style.left = `${Math.random() * 100}%`;
+                d.style.top = `${Math.random() * 100}%`;
+                d.style.animationDuration = `${Math.random() * 7 + 5}s`;
+                d.style.animationDelay = `${Math.random() * 4}s`;
+                c.appendChild(d);
+            }
+        }
+
+        function startGame() {
+            sfx.unlock();
+            document.getElementById('intro-modal').classList.add('hidden');
+            startTimer();
+            setMessage("탐색 개시! 서쪽(W) 서류철과 동쪽(E) 책장부터 조사해 단서를 모으세요.");
+        }
+
+        function resetGame() {
+            sfx.click();
+            clearInterval(state.timerInterval);
+            clearInterval(state.lockoutInterval);
+            document.getElementById('victory-modal').classList.add('hidden');
+            document.getElementById('gameover-modal').classList.add('hidden');
+            document.getElementById('lockout-overlay').classList.add('hidden');
+            document.getElementById('puzzle-modal').classList.add('hidden');
+            initGameState();
+            startTimer();
+            renderAll();
+            setMessage("연구실 보안 시스템이 초기화되었습니다. S등급 탈출에 재도전하세요!");
+        }
+
+        function startTimer() {
+            clearInterval(state.timerInterval);
+            state.timerInterval = setInterval(() => {
+                if (!state.isGameOver) {
+                    state.secondsElapsed++;
+                    document.getElementById('timer-display').textContent = formatTime(state.secondsElapsed);
+                }
+            }, 1000);
+        }
+
+        function formatTime(sec) {
+            const m = String(Math.floor(sec / 60)).padStart(2, '0');
+            const s = String(sec % 60).padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        /**
+         * 3중 페널티 발동 함수
+         * @param {number} alarmAdd 경보 게이지 증가량 (%)
+         * @param {number} timeAdd 강제 추가 시간 (초)
+         * @param {string} reason 로그에 표시할 경고 메시지
+         */
+        function triggerPenalty(alarmAdd, timeAdd, reason) {
+            if (state.isGameOver) return;
+            sfx.siren();
+
+            // 1. 경보 게이지 & 경과 시간 페널티
+            state.alarmLevel = Math.min(100, state.alarmLevel + alarmAdd);
+            state.secondsElapsed += timeAdd;
+            state.consecutiveErrors++;
+
+            // 2. 화면 진동 & 붉은 경고 플래시
+            const body = document.getElementById('game-body');
+            const flash = document.getElementById('flash-overlay');
+            body.classList.remove('penalty-shake');
+            void body.offsetWidth;
+            body.classList.add('penalty-shake');
+
+            flash.classList.remove('hidden');
+            setTimeout(() => flash.classList.add('hidden'), 650);
+
+            updateStatusUI();
+            setMessage(`🚨 [페널티: 경보 +${alarmAdd}%, 시간 +${timeAdd}초] ${reason}`, true);
+
+            // 3. 경보 100% 도달 시 즉시 게임 오버
+            if (state.alarmLevel >= 100) {
+                triggerGameOver("보안 경보 게이지가 100%에 도달하여 연구실 전체가 영구 봉쇄되었습니다.");
+                return;
+            }
+
+            // 4. 3연속 오답 시 30초 강제 락아웃
+            if (state.consecutiveErrors >= 3) {
+                state.consecutiveErrors = 0;
+                updateStatusUI();
+                startLockout(30);
+            }
+        }
+
+        function resetErrorStreak() {
+            state.consecutiveErrors = 0;
+            updateStatusUI();
+        }
+
+        function startLockout(seconds) {
+            closeModal();
+            state.lockoutRemaining = seconds;
+            const overlay = document.getElementById('lockout-overlay');
+            const txt = document.getElementById('lockout-timer-text');
+            txt.textContent = `${state.lockoutRemaining}s`;
+            overlay.classList.remove('hidden');
+
+            clearInterval(state.lockoutInterval);
+            state.lockoutInterval = setInterval(() => {
+                state.lockoutRemaining--;
+                txt.textContent = `${state.lockoutRemaining}s`;
+                if (state.lockoutRemaining <= 0) {
+                    clearInterval(state.lockoutInterval);
+                    overlay.classList.add('hidden');
+                    setMessage("🔓 보안 락아웃이 해제되었습니다. 다시 탐색을 진행할 수 있습니다.");
+                }
+            }, 1000);
+        }
+
+        function triggerGameOver(reasonText) {
+            state.isGameOver = true;
+            clearInterval(state.timerInterval);
+            clearInterval(state.lockoutInterval);
+            closeModal();
+            document.getElementById('lockout-overlay').classList.add('hidden');
+            document.getElementById('gameover-reason').textContent = reasonText;
+            document.getElementById('go-time').textContent = formatTime(state.secondsElapsed);
+            document.getElementById('go-hints').textContent = `${state.hintsViewed}회`;
+            document.getElementById('gameover-modal').classList.remove('hidden');
+        }
+
+        function toggleSound() {
+            sfx.muted = !sfx.muted;
+            document.getElementById('sound-icon').textContent = sfx.muted ? '🔇' : '🔊';
+            if (!sfx.muted) sfx.click();
+        }
+
+        function toggleBGM() {
+            const on = sfx.toggleBGM();
+            const btn = document.getElementById('bgm-icon');
+            btn.textContent = on ? '🎵 ON' : '🎵 OFF';
+            btn.parentElement.classList.toggle('border-amber-500', on);
+        }
+
+        function setMessage(text, highlight = false) {
+            const box = document.getElementById('message-box');
+            box.textContent = text;
+            if (highlight) {
+                box.classList.add('text-amber-300', 'font-medium');
+                setTimeout(() => box.classList.remove('text-amber-300', 'font-medium'), 2400);
+            }
+        }
+
+        function updateStatusUI() {
+            document.getElementById('timer-display').textContent = formatTime(state.secondsElapsed);
+            document.getElementById('alarm-percent-text').textContent = `${state.alarmLevel}%`;
+            document.getElementById('alarm-bar-fill').style.width = `${state.alarmLevel}%`;
+            document.getElementById('streak-indicator').textContent = `연속오류: ${state.consecutiveErrors}/3`;
+            document.getElementById('streak-indicator').className = state.consecutiveErrors >= 2
+                ? 'text-red-400 font-bold animate-pulse'
+                : 'text-slate-400';
+
+            const keys = Object.keys(state.flags);
+            const done = keys.filter(k => state.flags[k]).length;
+            const pct = Math.round((done / keys.length) * 100);
+            document.getElementById('progress-badge').textContent = `해독률: ${pct}%`;
+
+            const pInd = document.getElementById('power-indicator');
+            const vp = document.getElementById('viewport-box');
+            if (state.flags.powerRestored) {
+                pInd.className = "flex items-center gap-1 text-emerald-400 font-medium";
+                pInd.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span> 전력 복구됨`;
+                vp.classList.add('power-restored-bg');
+            } else {
+                pInd.className = "flex items-center gap-1 text-rose-400";
+                pInd.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500 animate-ping"></span> 전력 차단`;
+                vp.classList.remove('power-restored-bg');
+            }
+        }
+
+        /* =========================================================================
+           5. 4방향 시점 전환
+           ========================================================================= */
+        function turnLeft() {
+            sfx.switchView();
+            state.currentView = (state.currentView + 3) % 4;
+            renderScene();
+        }
+        function turnRight() {
+            sfx.switchView();
+            state.currentView = (state.currentView + 1) % 4;
+            renderScene();
+        }
+        function setView(idx) {
+            if (state.currentView === idx) return;
+            sfx.switchView();
+            state.currentView = idx;
+            renderScene();
+        }
+
+        /* =========================================================================
+           6. 인벤토리, 상세 돋보기, 아이템 조합 시스템
+           ========================================================================= */
+        function addItem(id) {
+            if (!state.inventory.includes(id)) {
+                state.inventory.push(id);
+                sfx.pickup();
+                renderInventory();
+                updateStatusUI();
+            }
+        }
+
+        function removeItem(id) {
+            state.inventory = state.inventory.filter(x => x !== id);
+            if (state.selectedItem === id) state.selectedItem = null;
+            renderInventory();
+        }
+
+        function selectInventorySlot(id) {
+            if (!id) return;
+
+            if (state.selectedItem && state.selectedItem !== id) {
+                const pair = [state.selectedItem, id].sort().join('+');
+                if (pair === 'memo_a+memo_b') {
+                    sfx.combine();
+                    resetErrorStreak();
+                    removeItem('memo_a');
+                    removeItem('memo_b');
+                    addItem('memo_full');
+                    state.flags.memoCombined = true;
+                    state.selectedItem = 'memo_full';
+                    renderInventory();
+                    updateStatusUI();
+                    setMessage("✨ 메모 조각 A와 B를 결합해 [복원된 화학 레시피]를 완성했습니다! [상세보기]로 읽으세요.", true);
+                    return;
+                } else if (pair === 'battery+uv_empty') {
+                    sfx.combine();
+                    resetErrorStreak();
+                    removeItem('uv_empty');
+                    removeItem('battery');
+                    addItem('uv_ready');
+                    state.flags.uvAssembled = true;
+                    state.selectedItem = 'uv_ready';
+                    renderInventory();
+                    updateStatusUI();
+                    setMessage("✨ [방전된 UV 손전등]과 [9V 리튬 배터리]를 결합해 [작동하는 UV 라이트]를 완성했습니다!", true);
+                    return;
+                } else {
+                    triggerPenalty(10, 20, `'${ITEM_DB[state.selectedItem].name}'와(과) '${ITEM_DB[id].name}'은(는) 호환되지 않는 조합입니다!`);
+                    state.selectedItem = id;
+                    renderInventory();
+                    return;
+                }
+            }
+
+            if (state.selectedItem === id) {
+                deselectItem();
+                return;
+            }
+
+            sfx.click();
+            state.selectedItem = id;
+            renderInventory();
+            setMessage(`[${ITEM_DB[id].name}] 장착됨 — ${ITEM_DB[id].desc}`);
+        }
+
+        function deselectItem() {
+            sfx.click();
+            state.selectedItem = null;
+            renderInventory();
+            setMessage("아이템 장착을 해제했습니다.");
+        }
+
+        function inspectSelectedItem() {
+            if (!state.selectedItem) return;
+            const item = ITEM_DB[state.selectedItem];
+            sfx.click();
+            document.getElementById('modal-title').textContent = `🔍 정밀 검사: ${item.name}`;
+            document.getElementById('modal-body').innerHTML = `
+                <div class="bg-slate-950 border border-slate-700 rounded-xl p-4 text-center space-y-3">
+                    <div class="text-5xl">${item.icon}</div>
+                    <p class="text-xs text-slate-400">${item.desc}</p>
+                    <div class="bg-amber-950/30 border border-amber-500/40 rounded-lg p-3 text-left font-mono-code text-xs sm:text-sm text-amber-200 whitespace-pre-line leading-relaxed">
+                        ${item.detail}
+                    </div>
+                </div>
+            `;
+            document.getElementById('puzzle-modal').classList.remove('hidden');
+        }
+
+        function renderInventory() {
+            const grid = document.getElementById('inventory-grid');
+            grid.innerHTML = '';
+
+            for (let i = 0; i < 10; i++) {
+                const id = state.inventory[i];
+                const slot = document.createElement('button');
+                slot.className = "aspect-square rounded-lg bg-slate-950 border border-slate-700/90 flex flex-col items-center justify-center p-1 transition relative overflow-hidden";
+
+                if (id) {
+                    const item = ITEM_DB[id];
+                    const isSel = state.selectedItem === id;
+                    if (isSel) slot.classList.add('inv-slot-selected');
+                    else slot.classList.add('hover:border-slate-500', 'cursor-pointer');
+
+                    slot.onclick = () => selectInventorySlot(id);
+                    slot.innerHTML = `
+                        <span class="text-base sm:text-lg">${item.icon}</span>
+                        <span class="text-[9px] text-slate-300 truncate w-full text-center mt-0.5">${item.name}</span>
+                    `;
+                } else {
+                    slot.disabled = true;
+                    slot.innerHTML = `<span class="text-slate-800 text-[10px]">•</span>`;
+                }
+                grid.appendChild(slot);
+            }
+
+            const banner = document.getElementById('equipped-banner');
+            const inspectBtn = document.getElementById('btn-inspect-item');
+            if (state.selectedItem && ITEM_DB[state.selectedItem]) {
+                banner.classList.remove('hidden');
+                document.getElementById('equipped-item-name').textContent = `${ITEM_DB[state.selectedItem].icon} ${ITEM_DB[state.selectedItem].name}`;
+                inspectBtn.disabled = false;
+            } else {
+                banner.classList.add('hidden');
+                inspectBtn.disabled = true;
+            }
+        }
+
+        /* =========================================================================
+           7. 4방향 방 씬 렌더링 (북 N / 동 E / 남 S / 서 W)
+           ========================================================================= */
+        function renderAll() {
+            renderScene();
+            renderInventory();
+            updateStatusUI();
+        }
+
+        function renderScene() {
+            const dir = DIRECTIONS[state.currentView];
+            document.getElementById('compass-badge').textContent = dir.code;
+            document.getElementById('current-view-label').textContent = dir.name;
+            document.getElementById('mobile-view-label').textContent = `${dir.code} (${['북쪽','동쪽','남쪽','서쪽'][state.currentView]})`;
+
+            for (let i = 0; i < 4; i++) {
+                const btn = document.getElementById(`nav-btn-${i}`);
+                btn.className = i === state.currentView
+                    ? "px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950 shadow"
+                    : "px-2.5 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white";
+            }
+
+            const container = document.getElementById('scene-container');
+            container.innerHTML = '';
+            const wrap = document.createElement('div');
+            wrap.className = "w-full h-full flex items-center justify-around gap-2.5 sm:gap-5 scene-animate";
+
+            if (state.currentView === 0) wrap.innerHTML = getNorthScene();
+            else if (state.currentView === 1) wrap.innerHTML = getEastScene();
+            else if (state.currentView === 2) wrap.innerHTML = getSouthScene();
+            else if (state.currentView === 3) wrap.innerHTML = getWestScene();
+
+            container.appendChild(wrap);
+        }
+
+        /* --- [북쪽 N] 탈출구 + 천문 성좌 4단 자물쇠 + 천장 환기구 + 마이크로필름 판독기 --- */
+        function getNorthScene() {
+            return `
+                <!-- 좌측: 천장 환기구 & 마이크로필름 판독기 -->
+                <div class="flex flex-col justify-between h-72 sm:h-80 w-32 sm:w-40 gap-2.5">
+                    <div onclick="interactVent()" class="interactive-obj bg-slate-900 border-2 ${state.flags.ventOpened ? 'border-emerald-500/70' : 'border-amber-800/80'} rounded-xl p-2.5 text-center shadow-lg">
+                        <div class="text-xs font-bold text-slate-300 mb-1">천장 환기구</div>
+                        <div class="bg-slate-950 rounded p-2 border border-slate-700 flex flex-col items-center">
+                            <span class="text-xl">${state.flags.ventOpened ? '🕳️' : '⛓️'}</span>
+                            <span class="text-[10px] mt-1 ${state.flags.ventOpened ? 'text-emerald-400' : 'text-amber-500'}">
+                                ${state.flags.ventOpened ? '부식 개방 완료' : '녹슨 쇠창살 자물쇠'}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div onclick="interactMicrofilmReader()" class="interactive-obj flex-1 bg-slate-900 border-2 ${state.flags.filmAnalyzed ? 'border-emerald-500' : 'border-cyan-700/80'} rounded-xl p-2.5 flex flex-col items-center justify-between shadow-lg">
+                        <span class="text-xs font-bold text-cyan-300">📽️ 필름 판독기</span>
+                        <span class="text-2xl">🎞️</span>
+                        <span class="text-[10px] text-center ${state.flags.filmAnalyzed ? 'text-emerald-400' : 'text-slate-300'}">
+                            ${state.flags.filmAnalyzed ? '연구일지 판독 완료' : '필름 삽입 및 확대'}
+                        </span>
+                    </div>
+                </div>
+
+                <!-- 중앙: 이중 보안 탈출 철문 -->
+                <div onclick="openExitDoorModal()" class="interactive-obj bg-gradient-to-b from-slate-800 to-slate-950 border-4 ${state.flags.doorCodeVerified && state.flags.doorCardVerified ? 'border-emerald-400' : 'border-slate-600'} rounded-t-3xl w-44 sm:w-56 h-72 sm:h-80 p-3 flex flex-col items-center justify-between shadow-2xl">
+                    <span class="px-2.5 py-0.5 rounded bg-red-950 border border-red-500/60 text-red-400 text-[10px] font-bold tracking-widest">CHRONOS EXIT</span>
+                    
+                    <div class="w-full bg-slate-900/90 border border-slate-700 rounded-lg p-2 space-y-1 text-[11px]">
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-400">1. 키패드 코드</span>
+                            <span class="${state.flags.doorCodeVerified ? 'text-emerald-400 font-bold' : 'text-rose-400'}">${state.flags.doorCodeVerified ? '승인됨' : '잠김'}</span>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-slate-400">2. 마스터 카드</span>
+                            <span class="${state.flags.doorCardVerified ? 'text-emerald-400 font-bold' : 'text-rose-400'}">${state.flags.doorCardVerified ? '승인됨' : '잠김'}</span>
+                        </div>
+                    </div>
+
+                    <div class="w-14 h-14 rounded-full bg-slate-900 border-2 border-slate-600 flex items-center justify-center text-2xl">
+                        🚪
+                    </div>
+                    <span class="text-xs text-amber-300 font-bold">탈출구 제어반 열기</span>
+                </div>
+
+                <!-- 우측: 천문 성좌 4단 자물쇠 보관함 -->
+                <div onclick="openAstroLockModal()" class="interactive-obj bg-slate-900 border-4 ${state.flags.astroSolved ? 'border-emerald-500' : 'border-indigo-600/80'} rounded-xl p-3 w-32 sm:w-40 h-60 sm:h-68 flex flex-col items-center justify-between shadow-2xl">
+                    <span class="text-xs font-bold text-indigo-300 text-center">🌌 천문 성좌 보관함</span>
+                    <div class="grid grid-cols-2 gap-1 text-center text-xs bg-slate-950 p-2 rounded-lg border border-indigo-500/40 w-full">
+                        <span title="북극성">⭐</span>
+                        <span title="오리온">🏹</span>
+                        <span title="카시오페이아">👑</span>
+                        <span title="큰곰자리">🐻</span>
+                    </div>
+                    <span class="text-[11px] text-center ${state.flags.astroSolved ? 'text-emerald-400' : 'text-slate-300'} leading-tight">
+                        ${state.flags.astroSolved ? '개방 완료 (칩 회수)' : '성좌 4단 암호 자물쇠'}
+                    </span>
+                </div>
+            `;
+        }
+
+        /* --- [동쪽 E] 고서적 책장 + 원소 주기율표 + 2중 잠금 중장갑 금고 --- */
+        function getEastScene() {
+            return `
+                <!-- 고서적 책장 -->
+                <div onclick="openBookshelfModal()" class="interactive-obj bg-amber-950/75 border-4 border-amber-900 rounded-xl p-3 w-36 sm:w-44 h-72 sm:h-80 flex flex-col justify-between shadow-2xl">
+                    <div class="text-xs font-bold text-amber-200 text-center border-b border-amber-800 pb-1">고전 천문·물리 서가</div>
+                    <div class="space-y-1.5 my-auto text-[10px]">
+                        <div class="bg-slate-900/90 p-1.5 rounded border border-amber-700/50 text-amber-100">
+                            📕 『북극성 항해술』
+                        </div>
+                        <div class="bg-slate-900/90 p-1.5 rounded border border-sky-700/50 text-sky-200">
+                            📘 『오리온 성운 관측』
+                        </div>
+                        <div class="bg-slate-900/90 p-1.5 rounded border border-emerald-700/50 text-emerald-200">
+                            📗 『크로노스 연대기』
+                        </div>
+                    </div>
+                    <div class="text-[10px] text-center text-amber-300 font-medium">
+                        ${state.flags.foundMemoB ? '천문학 장서 정밀 열람' : '📃 책 사이에 메모 조각 B 발견!'}
+                    </div>
+                </div>
+
+                <!-- 원소 주기율표 -->
+                <div onclick="openPeriodicTableModal()" class="interactive-obj bg-slate-800 border-2 border-slate-500 rounded-xl p-2.5 w-32 sm:w-36 h-56 sm:h-64 flex flex-col items-center justify-between shadow-xl">
+                    <span class="text-xs font-bold text-slate-200">원소 주기율표</span>
+                    <div class="grid grid-cols-2 gap-1.5 w-full my-auto font-mono-code">
+                        <div class="bg-indigo-950 border border-indigo-500/50 p-1 text-center rounded">
+                            <div class="text-[9px] text-indigo-300">7</div>
+                            <div class="text-xs font-bold">N</div>
+                        </div>
+                        <div class="bg-amber-950 border border-amber-500/60 p-1 text-center rounded">
+                            <div class="text-[9px] text-amber-300">24</div>
+                            <div class="text-xs font-bold text-amber-300">Cr</div>
+                        </div>
+                        <div class="bg-slate-900 border border-slate-700 p-1 text-center rounded">
+                            <div class="text-[9px] text-slate-400">26</div>
+                            <div class="text-xs font-bold">Fe</div>
+                        </div>
+                        <div class="bg-amber-950 border border-amber-500/60 p-1 text-center rounded">
+                            <div class="text-[9px] text-amber-300">79</div>
+                            <div class="text-xs font-bold text-amber-300">Au</div>
+                        </div>
+                    </div>
+                    <span class="text-[10px] text-amber-300">원소 번호 확대</span>
+                </div>
+
+                <!-- 2중 잠금 중장갑 금고 (오실로스코프 전자잠금 + 로터리 다이얼 + 피보나치 역산) -->
+                <div onclick="openEastVaultModal()" class="interactive-obj bg-slate-800 border-4 ${state.flags.safeFiboSolved ? 'border-emerald-500' : 'border-slate-500'} rounded-xl p-3 w-40 sm:w-48 h-72 sm:h-80 flex flex-col items-center justify-between shadow-2xl">
+                    <span class="text-xs font-bold text-amber-300">2중 보안 중장갑 금고</span>
+                    
+                    <div class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2 space-y-1 text-[10px]">
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">전자 파형 잠금</span>
+                            <span class="${state.flags.oscSolved ? 'text-emerald-400 font-bold' : 'text-rose-400'}">${state.flags.oscSolved ? '해제됨' : '차단됨'}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">1차 로터리</span>
+                            <span class="${state.flags.safeDialSolved ? 'text-emerald-400 font-bold' : 'text-amber-400'}">${state.flags.safeDialSolved ? '완료' : '대기'}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-400">2차 피보나치</span>
+                            <span class="${state.flags.safeFiboSolved ? 'text-emerald-400 font-bold' : 'text-amber-400'}">${state.flags.safeFiboSolved ? '완료' : '대기'}</span>
+                        </div>
+                    </div>
+
+                    <div class="w-16 h-16 rounded-full bg-slate-950 border-4 border-slate-600 flex items-center justify-center text-2xl">
+                        ${state.flags.safeFiboSolved ? '🔓' : (state.dialInserted ? '🎛️' : '🕳️')}
+                    </div>
+                    <span class="text-[11px] text-center text-slate-300">금고 잠금장치 조작</span>
+                </div>
+            `;
+        }
+
+        /* --- [남쪽 S] 대형 괘종시계 + UV 특수 칠판 + 모스 부호표 + 8비트 2진수 배전반 --- */
+        function getSouthScene() {
+            const uvClass = state.flags.uvBoardRevealed ? 'uv-revealed' : 'uv-hidden';
+            return `
+                <!-- 대형 괘종시계 -->
+                <div onclick="openClockModal()" class="interactive-obj bg-amber-950/85 border-4 border-amber-800 rounded-t-full rounded-b-xl p-2.5 w-36 sm:w-44 h-72 sm:h-80 flex flex-col items-center justify-between shadow-2xl">
+                    <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-amber-50 border-4 border-amber-600 flex flex-col items-center justify-center shadow-inner">
+                        <span class="font-mono-code text-slate-900 font-black text-sm sm:text-base">
+                            ${String(state.clockHour).padStart(2, '0')}:${String(state.clockMinute).padStart(2, '0')}
+                        </span>
+                        <span class="text-[10px] text-slate-600 font-bold">태엽: ${state.clockWinds}회</span>
+                    </div>
+
+                    <div class="text-[11px] text-center font-bold ${state.flags.clockSolved ? 'text-emerald-400' : 'text-amber-300'}">
+                        ${state.flags.clockSolved ? '✅ 다이얼 키 획득됨' : '🕰️ 시각·태엽 동기화'}
+                    </div>
+
+                    <div onclick="event.stopPropagation(); interactClockBottom();" class="w-full bg-slate-900 border border-slate-600 hover:border-amber-400 rounded-lg p-1.5 text-center text-[10px] transition">
+                        ${state.flags.clockBatteryTaken
+                            ? '<span class="text-slate-400">하단 배터리함 (비어있음)</span>'
+                            : '<span class="text-amber-300">🔩 나사 덮개 (드라이버)</span>'}
+                    </div>
+                </div>
+
+                <!-- 특수 연구 칠판 (UV 반응) -->
+                <div onclick="interactUVBoard()" class="interactive-obj bg-slate-900 border-4 border-slate-600 rounded-xl p-3 w-44 sm:w-56 h-68 sm:h-76 flex flex-col justify-between shadow-2xl">
+                    <div class="flex justify-between text-[11px] text-slate-400 border-b border-slate-700 pb-1">
+                        <span>형광 연구 칠판</span>
+                        <span>${state.flags.uvBoardRevealed ? '🟣 UV 해독됨' : '암전 상태'}</span>
+                    </div>
+                    <div class="my-auto text-center space-y-1.5">
+                        <p class="text-[10px] text-slate-400">"자외선 아래 진리가 드러난다"</p>
+                        <div class="${uvClass} bg-purple-950/40 border border-purple-500/40 rounded-lg p-2 space-y-1 text-left font-mono-code">
+                            <div class="text-[10px] font-bold text-purple-200">【금고 다이얼 수식】</div>
+                            <div class="text-[11px]">X = 3 × 14 (우 R)</div>
+                            <div class="text-[11px]">Y = 85 ÷ 5 (좌 L)</div>
+                            <div class="text-[11px]">Z = 11 × 8 (우 R)</div>
+                            <div class="text-[10px] font-bold text-amber-300 pt-1 border-t border-purple-500/30">
+                                【성좌 순서】: ⭐ → 🏹 → 👑 → 🐻
+                            </div>
+                        </div>
+                    </div>
+                    <div class="text-[10px] text-center text-slate-400">
+                        ${state.flags.uvBoardRevealed ? '수식과 성좌 순서를 확인하세요' : '작동하는 UV 라이트 사용'}
+                    </div>
+                </div>
+
+                <!-- 우측: 모스 부호표 & 8비트 2진수 배전반 -->
+                <div class="flex flex-col justify-between h-72 sm:h-80 w-32 sm:w-40 gap-2.5">
+                    <div onclick="openMorseChartModal()" class="interactive-obj bg-slate-800 border-2 border-slate-500 rounded-xl p-2 text-center shadow-lg">
+                        <div class="text-[11px] font-bold text-amber-200">📡 모스 부호 & 16진수표</div>
+                        <div class="font-mono-code text-[10px] text-cyan-300 mt-1 bg-slate-950 p-1.5 rounded">
+                            -.-.  ..-.
+                        </div>
+                        <div class="text-[9px] text-slate-400 mt-0.5">클릭하여 변환표 보기</div>
+                    </div>
+
+                    <div onclick="openBinaryBreakerModal()" class="interactive-obj flex-1 bg-slate-900 border-2 ${state.flags.powerRestored ? 'border-emerald-500' : 'border-rose-600/80'} rounded-xl p-2.5 flex flex-col items-center justify-between shadow-lg">
+                        <span class="text-[11px] font-bold text-slate-200 text-center">⚡ 8-Bit 2진수 배전반</span>
+                        <span class="text-2xl">${state.flags.powerRestored ? '🟢' : '🔴'}</span>
+                        <span class="text-[10px] text-center ${state.flags.powerRestored ? 'text-emerald-400' : 'text-rose-400'}">
+                            ${state.flags.powerRestored ? '0xCF 전력 공급 중' : '8비트 스위치 조작'}
+                        </span>
+                    </div>
+                </div>
+            `;
+        }
+
+        /* --- [서쪽 W] 연구 책상 + 화학 시약대 + 레이저 광학 프리즘 + 오실로스코프 --- */
+        function getWestScene() {
+            return `
+                <!-- 좌측: 화학 시약대 & 레이저 광학 프리즘 -->
+                <div class="flex flex-col justify-between h-72 sm:h-80 w-36 sm:w-44 gap-2.5">
+                    <div onclick="openChemistryModal()" class="interactive-obj flex-1 bg-slate-900 border-2 ${state.flags.acidCrafted ? 'border-emerald-500' : 'border-cyan-700/80'} rounded-xl p-2.5 flex flex-col items-center justify-between shadow-lg">
+                        <span class="text-xs font-bold text-cyan-300">🧪 화학 pH 시약대</span>
+                        <div class="flex gap-1.5 text-[10px] font-bold">
+                            <span class="px-1.5 py-1 rounded bg-rose-900 border border-rose-400">A</span>
+                            <span class="px-1.5 py-1 rounded bg-sky-900 border border-sky-400">B</span>
+                            <span class="px-1.5 py-1 rounded bg-amber-900 border border-amber-400">C</span>
+                        </div>
+                        <span class="text-[10px] ${state.flags.acidCrafted ? 'text-emerald-400' : 'text-slate-300'}">
+                            ${state.flags.acidCrafted ? '왕수 부식제 완성됨' : '3단계 중화 배합'}
+                        </span>
+                    </div>
+
+                    <div onclick="openLaserPrismModal()" class="interactive-obj flex-1 bg-slate-900 border-2 ${state.flags.laserSolved ? 'border-emerald-500' : 'border-fuchsia-700/80'} rounded-xl p-2.5 flex flex-col items-center justify-between shadow-lg">
+                        <span class="text-xs font-bold text-fuchsia-300">🔺 레이저 프리즘</span>
+                        <span class="text-xl">🔦📐</span>
+                        <span class="text-[10px] text-center ${state.flags.laserSolved ? 'text-emerald-400' : 'text-slate-300'}">
+                            ${state.flags.laserSolved ? '센서 활성 (드라이버 회수)' : '거울 각도 & 보색 필터'}
+                        </span>
+                    </div>
+                </div>
+
+                <!-- 중앙: 연구원 책상 (서류철 & 보안 서랍) -->
+                <div class="bg-amber-950/65 border-4 border-amber-900 rounded-2xl p-3 w-40 sm:w-48 h-72 sm:h-80 flex flex-col justify-between shadow-2xl">
+                    <div class="text-xs font-bold text-amber-200 text-center border-b border-amber-800/70 pb-1">수석 연구원 책상</div>
+                    
+                    <div onclick="interactWestPapers()" class="interactive-obj bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-center my-auto">
+                        <div class="text-2xl mb-1">🗂️</div>
+                        <div class="text-xs font-bold text-slate-200">실험 서류철</div>
+                        <div class="text-[10px] text-amber-300 mt-0.5">
+                            ${state.flags.foundMemoA ? '메모 A 회수 완료' : '📄 찢어진 메모 A 발견!'}
+                        </div>
+                    </div>
+
+                    <div onclick="interactWestDrawer()" class="interactive-obj bg-amber-900/50 border-2 ${state.flags.foundUvEmpty ? 'border-emerald-500/70' : 'border-amber-600'} rounded-xl p-2 text-center">
+                        <div class="text-xs font-bold text-amber-100">🗄️ 전자 잠금 서랍</div>
+                        <div class="text-[10px] text-slate-300 mt-0.5">
+                            ${state.flags.foundUvEmpty ? 'UV 손전등 회수 완료' : (state.flags.powerRestored ? '전력 복구됨 (클릭하여 개방)' : '전력 차단 시 잠김')}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 우측: 고주파 오실로스코프 -->
+                <div onclick="openOscilloscopeModal()" class="interactive-obj bg-slate-900 border-4 ${state.flags.oscSolved ? 'border-emerald-500' : 'border-teal-700/80'} rounded-xl p-3 w-36 sm:w-44 h-64 sm:h-72 flex flex-col items-center justify-between shadow-2xl">
+                    <span class="text-xs font-bold text-teal-300">〰️ 오실로스코프</span>
+                    <div class="w-full h-24 bg-slate-950 border border-teal-500/40 rounded-lg flex items-center justify-center p-1">
+                        <svg viewBox="0 0 100 40" class="w-full h-full stroke-teal-400 fill-none" stroke-width="2">
+                            <path d="${state.flags.oscSolved ? 'M0 20 Q 12.5 0, 25 20 T 50 20 T 75 20 T 100 20' : 'M0 20 L 20 8 L 35 34 L 55 10 L 80 30 L 100 20'}" />
+                        </svg>
+                    </div>
+                    <span class="text-[10px] text-center ${state.flags.oscSolved ? 'text-emerald-400' : 'text-slate-300'}">
+                        ${state.flags.oscSolved ? '금고 전자 잠금 해제됨' : '동기화 칩 장착 및 파형 조절'}
+                    </span>
+                </div>
+            `;
+        }
+
+        /* =========================================================================
+           8. 15단계 개별 퍼즐 상호작용 및 모달 핸들러
+           ========================================================================= */
+
+        // (1) 메모 A, B 수집
+        function interactWestPapers() {
+            if (!state.flags.foundMemoA) {
+                state.flags.foundMemoA = true;
+                addItem('memo_a');
+                renderScene();
+                setMessage("📄 서류철에서 [찢어진 메모 A]를 획득했습니다! 동쪽 책장에서 나머지 조각을 찾으세요.", true);
+            } else {
+                sfx.click();
+                setMessage("서류철은 이미 모두 확인했습니다.");
+            }
+        }
+
+        function openBookshelfModal() {
+            if (!state.flags.foundMemoB) {
+                state.flags.foundMemoB = true;
+                addItem('memo_b');
+                renderScene();
+                setMessage("📃 책장 틈새에서 [찢어진 메모 B]를 발견했습니다! 인벤토리에서 메모 A와 결합하세요.", true);
+                return;
+            }
+            sfx.click();
+            document.getElementById('modal-title').textContent = "📚 천문·물리학 고서적 단서";
+            document.getElementById('modal-body').innerHTML = `
+                <div class="space-y-2.5 text-xs sm:text-sm text-slate-200">
+                    <p class="text-slate-400">각 서적의 표지에 천문 성좌와 고유 숫자가 새겨져 있습니다.</p>
+                    <div class="bg-slate-950 border border-slate-700 rounded-xl p-3 space-y-2 font-mono-code">
+                        <div>⭐ <strong>『북극성 항해술』</strong> — 고유 코드: <span class="text-amber-400 font-bold">7</span></div>
+                        <div>🏹 <strong>『오리온 성운 관측』</strong> — 고유 코드: <span class="text-sky-400 font-bold">3</span></div>
+                        <div>👑 <strong>『카시오페이아의 왕관』</strong> — 고유 코드: <span class="text-purple-400 font-bold">9</span></div>
+                        <div>🐻 <strong>『큰곰자리 궤도력』</strong> — 고유 코드: <span class="text-emerald-400 font-bold">4</span></div>
+                    </div>
+                    <div class="bg-amber-950/30 border border-amber-500/40 rounded-lg p-2.5 text-xs text-amber-200">
+                        ※ <strong>『크로노스 연대기』</strong> 출판 연도: <strong>2026</strong><br>
+                        ※ 금고 2차 피보나치 공식 메모: <strong>(89 × 3) - 144 = ?</strong>
+                    </div>
+                </div>
+            `;
+            document.getElementById('puzzle-modal').classList.remove('hidden');
+        }
+
+        function openPeriodicTableModal() {
+            sfx.click();
+            document.getElementById('modal-title').textContent = "⚛️ 원소 주기율표 정밀 표기";
+            document.getElementById('modal-body').innerHTML = `
+                <div class="grid grid-cols-2 gap-2.5 text-center font-mono-code">
+                    <div class="bg-slate-950 border border-slate-700 p-3 rounded-xl">
+                        <div class="text-xs text-slate-400">질소 (Nitrogen)</div>
+                        <div class="text-xl font-bold text-indigo-300">7 N</div>
+                    </div>
+                    <div class="bg-slate-950 border border-amber-500/60 p-3 rounded-xl">
+                        <div class="text-xs text-amber-300">크로뮴 (Chromium)</div>
+                        <div class="text-xl font-bold text-amber-400">24 Cr</div>
+                    </div>
+                    <div class="bg-slate-950 border border-slate-700 p-3 rounded-xl">
+                        <div class="text-xs text-slate-400">철 (Iron)</div>
+                        <div class="text-xl font-bold text-slate-300">26 Fe</div>
+                    </div>
+                    <div class="bg-slate-950 border border-amber-500/60 p-3 rounded-xl">
+                        <div class="text-xs text-amber-300">금 (Gold)</div>
+                        <div class="text-xl font-bold text-amber-400">79 Au</div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('puzzle-modal').classList.remove('hidden');
+        }
+
+        // (2) 화학 pH 시약대 (정답: B -> C -> A)
+        function openChemistryModal() {
+            sfx.click();
+            if (state.flags.acidCrafted) {
+                setMessage("이미 [강산성 부식 용액]을 제조했습니다.");
+                return;
+            }
+            state.chemSequence = [];
+            document.getElementById('modal-title').textContent = "🧪 화학 pH 중화 및 왕수 배합대";
+            document.getElementById('modal-body').innerHTML = `
+                <p class="text-xs text-slate-300">복원된 레시피의 3단계 순서대로 시약을 투입하세요. 순서가 틀리면 폭발 페널티가 발생합니다!</p>
+                <div class="bg-slate-950 border border-slate-700 rounded-xl p-3 text-center">
+                    <span class="text-xs text-slate-400 block mb-1">현재 투입 순서</span>
+                    <span id="chem-seq-display" class="font-mono-code text-base font-bold text-cyan-300">대기 중...</span>
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="addChemReagent('A')" class="py-3 rounded-xl bg-rose-900/70 hover:bg-rose-800 border border-rose-500/60 text-xs font-bold text-rose-100">
+                        시약 A<br>(완충 촉매제)
+                    </button>
+                    <button onclick="addChemReagent('B')" class="py-3 rounded-xl bg-sky-900/70 hover:bg-sky-800 border border-sky-500/60 text-xs font-bold text-sky-100">
+                        시약 B<br>(강염기 pH 11)
+                    </button>
+                    <button onclick="addChemReagent('C')" class="py-3 rounded-xl bg-amber-900/70 hover:bg-amber-800 border border-amber-500/60 text-xs font-bold text-amber-100">
+                        시약 C<br>(강산 pH 3)
+                    </button>
+                </div>
+            `;
+            document.getElementById('puzzle-modal').classList.remove('hidden');
+        }
+
+        function addChemReagent(code) {
+            sfx.click();
+            state.chemSequence.push(code);
+            document.getElementById('chem-seq-display').textContent = state.chemSequence.join(' → ');
+
+            if (state.chemSequence.length === 3) {
+                if (state.chemSequence.join('') === 'BCA') {
+                    sfx.acidFizz();
+                    resetErrorStreak();
+                    state.flags.acidCrafted = true;
+                    addItem('acid_flask');
+                    closeModal();
+                    renderScene();
+                    setMessage("🧪 치이익-! 정확한 중화 반응 후 [강산성 부식 용액]을 획득했습니다!", true);
+                } else {
+                    state.chemSequence = [];
+                    document.getElementById('chem-seq-display').textContent = "반응 실패! 초기화됨";
+                    triggerPenalty(20, 40, "화학 시약 배합 순서 오류로 비커가 폭발했습니다! (정답: B → C → A)");
+                }
+            }
+        }
+
+        // (3) 북쪽 천장 환기구 부식 -> 마이크로필름 획득
+        function interactVent() {
+            if (state.flags.ventOpened) {
+                sfx.click();
+                setMessage("환기구 내부 단서: 배전반 목표 코드는 남쪽 모스 부호표의 16진수 값을 8비트 2진수로 변환한 값입니다.");
+                return;
+            }
+            if (state.selectedItem === 'acid_flask') {
+                sfx.acidFizz();
+                resetErrorStreak();
+                state.flags.ventOpened = true;
+                removeItem('acid_flask');
+                addItem('microfilm');
+                renderScene();
+                setMessage("🧪 녹슨 쇠창살을 부식시켜 [보안 마이크로필름]과 배전반 메모('남쪽 모스 부호의 16진수를 8비트 2진수로 변환하라')를 발견했습니다!", true);
+            } else {
+                sfx.click();
+                setMessage("두껍게 녹슨 자물쇠로 환기구가 잠겨 있습니다. 강산성 부식 용액을 장착해 사용하세요.");
+            }
+        }
+
+        // (4) 남쪽 모스 부호표 & 8비트 2진수 배전반 (0xCF = 207 = 11001111)
+        function openMorseChartModal() {
+            sfx.click();
+            document.getElementById('modal-title').textContent = "📡 모스 부호 & 16진수 변환표";
+            document.getElementById('modal-body').innerHTML = `
+                <div class="space-y-3 text-xs sm:text-sm">
+                    <div class="bg-slate-950 border border-cyan-500/50 rounded-xl p-3 text-center font-mono-code">
+                        <div class="text-slate-400 text-xs mb-1">배전반 송신 모스 시그널</div>
+                        <div class="text-xl font-black text-cyan-300 tracking-widest">-.-. &nbsp;&nbsp; ..-.</div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 font-mono-code text-xs">
+                        <div class="bg-slate-950 p-2 rounded border border-slate-700">A: .- (10)</div>
+                        <div class="bg-slate-950 p-2 rounded border border-slate-700">B: -... (11)</div>
+                        <div class="bg-slate-950 p-2 rounded border border-amber-500/50 text-amber-300">C: -.-. (12)</div>
+                        <div class="bg-slate-950 p-2 rounded border border-slate-700">D: -.. (13)</div>
+                        <div class="bg-slate-950 p-2 rounded border border-slate-700">E: . (14)</div>
+                        <div class="bg-slate-950 p-2 rounded border border-amber-500/50 text-amber-300">F: ..-. (15)</div>
+                    </div>
+                    <p class="text-[11px] text-slate-400">※ 16진수 각 자리는 4비트 2진수에 대응합니다. (예: 12 = 8+4 = 1100, 15 = 8+4+2+1 = 1111)</p>
+                </div>
+            `;
+            document.getElementById('puzzle-modal').classList.remove('hidden');
+        }
+
+        function openBinaryBreakerModal() {
+            sfx.click();
+            if (state.flags.powerRestored) {
+                setMessage("보조 배전반(11001111 = 0xCF) 전력이 정상 공급 중입니다.");
+                return;
+            }
+            const weights = [128, 64, 32, 16, 8, 4, 2, 1];
+            document.getElementById('modal-title').textContent = "⚡ 8-Bit 2진수 주 배전반";
+            document.getElementById('modal-body').innerHTML = `
+                <p class="text-xs text-slate-300">모스 부호(2자리 16진수)를 8비트 2진수 스위치(1=ON, 0=OFF)로 입력한 뒤 전력을 투입하세요.</p>
+                <div class="bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-center font-mono-code">
+                    <span class="text-xs text-slate-400">현재 2진수 코드: </span>
+                    <span id="bin-code-disp" class="text-base font-black text-amber-400">${state.breakerBits.join('')}</span>
+                </div>
+                <div class="grid grid-cols-8 gap-1">
+                    ${weights.map((w, i) => `
+                        <button onclick="toggleBreakerBit(${i})" id="bit-btn-${i}" class="py-2.5 rounded-lg border font-mono-code font-bold text-xs transition ${
+                            state.breakerBits[i] ? 'bg-emerald-600 border-emerald-300 text-white' : 'bg-slate-800 border-slate-600 text-slate-400'
+                        }">
+                            <div class="text-[9px] opacity-75">${w}</div>
+                            <div class="text-sm mt-0.5">${state.breakerBits[i]}</div>
+                        </button>
+                    `).join('')}
+                </div>
+                <button onclick="verifyBinaryBreaker()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">
+                    메인 전력 차단기 투입
+                </button>
+            `;
+            document.getElementById('puzzle-modal').classList.remove('hidden');
+        }
+
+        function toggleBreakerBit(idx) {
+            sfx.click();
+            const weights = [128, 64, 32, 16, 8, 4, 2, 1];
+            state.breakerBits[idx] = state.breakerBits[idx] ? 0 : 1;
+            const btn = document.getElementById(`bit-btn-${idx}`);
+            btn.className = `py-2.5 rounded-lg border font-mono-code font-bold text-xs transition ${
+                state.breakerBits[idx] ? 'bg-emerald-600 border-emerald-300 text-white' : 'bg-slate-800 border-slate-600 text-slate-400'
+            }`;
+            btn.innerHTML = `<div class="text-[9px] opacity-75">${weights[idx]}</div><div class="text-sm mt-0.5">${state.breakerBits[idx]}</div>`;
+            document.getElementById('bin-code-disp').textContent = state.breakerBits.join('');
+        }
+
+        function verifyBinaryBreaker() {
+            if (state.breakerBits.join('') === '11001111') {
+                sfx.unlock();
+                resetErrorStreak();
+                state.flags.powerRestored = true;
+                closeModal();
+                renderScene();
+                updateStatusUI();
+                setMessage("⚡ 웅-! 배전반(0xCF = 11001111)이 동기화되어 연구실 전력이 복구되었습니다! 서쪽 책상 서랍과 장비들이 가동됩니다!", true);
+            } else {
+                triggerPenalty(15, 30, "배전반 2진수 코드가 불일치하여 과부하 경보가 울렸습니다!");
+            }
+        }
+
+        // 서쪽 책상 서랍 (전력 복구 후 개방 -> 방전된 UV 손전등 획득)
+        function interactWestDrawer() {
+            if (state.flags.foundUvEmpty) {
+                sfx.click();
+                setMessage("서랍은 비어 있습니다.");
+                return;
+            }
+            if (state.flags.powerRestored) {
+                sfx.unlock();
+                state.flags.foundUvEmpty = true;
+                addItem('uv_empty');
+                renderScene();
+                setMessage("🗄️ 전력 복구로 전자 잠금이 해제된 서랍에서 [방전된 UV 손전등]을 획득했습니다!", true);
+            } else {
+                sfx.click();
+                setMessage("전자 잠금 서랍입니다. 남쪽(S) 배전반의 전력을 먼저 복구해야 열립니다.");
+            }
+        }
+
+        // (5) 북쪽 마이크로필름 판독기
+        function interactMicrofilmReader() {
+            if (state.flags.filmAnalyzed || state.selectedItem === 'microfilm') {
+                if (!state.flags.filmAnalyzed) {
+                    sfx.unlock();
+                    resetErrorStreak();
+                    state.flags.filmAnalyzed = true;
+                    removeItem('microfilm');
+                    renderScene();
+                    updateStatusUI();
+                } else {
+                    sfx.click();
+                }
+                document.getElementById('modal-title').textContent = "📽️ 마이크로필름 기밀 연구일지";
+                document.getElementById('modal-body').innerHTML = `
+                    <div class="bg-slate-950 border border-cyan-500/50 rounded-xl p-4 space-y-2.5 text-xs sm:text-sm font-mono-code">
+                        <div class="text-cyan-300 font-bold">【크로노스 박사의 음성·텍스트 기록】</div>
+                        <p class="text-slate-200 leading-relaxed">
+                            "1. 남쪽 괘종시계의 비밀 수납함을 열려면 시각을 <strong>04:20</strong>으로 맞춘 뒤 하단 태엽을 <strong>정확히 5회</strong> 감아야 한다.<br>
+                            2. 오실로스코프 위상 동기화 기준값: 크로뮴(Cr) 원자번호(24)+46 = <strong>70Hz</strong>, 진폭 <strong>45V</strong>, 위상 <strong>180°</strong>."
+                        </p>
+                    </div>
+                `;
+                document.getElementById('puzzle-modal').classList.remove('hidden');
+            } else {
+                sfx.click();
+                setMessage("마이크로필름 판독기입니다. [보안 마이크로필름]을 장착한 상태로 클릭하세요.");
+            }
+        }
+
+        // (6) 서쪽 레이저 광학 프리즘 장치 (거울 45°, 135°, 90° + 마젠타 필터)
+        function openLaserPrismModal() {
+            if (!state.flags.powerRestored) {
+                sfx.click();
+                setMessage("전력이 차단되어 레이저 발진기가 작동하지 않습니다.");
+                return;
+            }
+            sfx.click();
+            if (state.flags.laserSolved) {
+                setMessage("레이저 광학 센서가 정상 작동 중입니다.");
+                return;
+            }
+            document.getElementById('modal-title').textContent = "🔺 레이저 광학 프리즘 굴절 제어";
+            document.getElementById('modal-body').innerHTML = `
+                <p class="text-xs text-slate-300">광학 수광 센서는 <strong>청색(Blue) + 적색(Red)의 혼합 파장(마젠타)</strong>과 <strong>거울 각도 [45° / 135° / 90°]</strong>에서만 반응합니다.</p>
+                <div class="grid grid-cols-3 gap-2">
+                    ${[0, 1, 2].map(i => `
+                        <div class="bg-slate-950 border border-slate-700 rounded-xl p-2.5 text-center">
+                            <span class="text-[11px] text-slate-400 block">반사경 #${i+1}</span>
+                            <span id="mirror-ang-${i}" class="font-mono-code text-lg font-black text-amber-300 my-1 block">${state.laserMirrors[i]}°</span>
+                            <button onclick="rotateMirror(${i})" class="w-full py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold">각도 회전 (+45°)</button>
+                        </div>
+                    `).join('')}
+                </div>
+                <div class="bg-slate-950 border border-slate-700 rounded-xl p-3">
+                    <span class="text-xs text-slate-400 block mb-1.5">광학 색채 필터 선택</span>
+                    <div class="grid grid-cols-3 gap-2">
+                        ${['CYAN (청록)', 'MAGENTA (자홍)', 'YELLOW (노랑)'].map(f => {
+                            const code = f.split(' ')[0];
+                            return `<button onclick="selectLaserFilter('${code}')" id="lfilt-${code}" class="py-2 rounded-lg border text-xs font-bold ${
+                                state.laserFilter === code ? 'bg-fuchsia-700 border-fuchsia-300 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'
+                            }">${f}</button>`;
+                        }).join('')}
+                    </div>
+                </div>
+                <button onclick="fireLaserBeam()" class="w-full py-2.5 rounded-xl bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-bold text-sm">
+                    고출력 레이저 발사
+                </button>
+            `;
+            document.getElementById('puzzle-modal').classList.remove('hidden');
+        }
+
+        function rotateMirror(idx) {
+            sfx.click();
+            state.laserMirrors[idx] = (state.laserMirrors[idx] + 45) % 180;
+            document.getElementById(`mirror-ang-${idx}`).textContent = `${state.laserMirrors[idx]}°`;
+        }
+
+        function selectLaserFilter(code) {
+            sfx.click();
+            state.laserFilter = code;
+            ['CYAN', 'MAGENTA', 'YELLOW'].forEach(c => {
+                const btn = document.getElementById(`lfilt-${c}`);
+                btn.className = `py-2 rounded-lg border text-xs font-bold ${
+                    state.laserFilter === c ? 'bg-fuchsia-700 border-fuchsia-300 text-white' : 'bg-slate-800 border-slate-600 text-slate-300'
+                }`;
+            });
+        }
+
+        function fireLaserBeam() {
+            if (state.laserMirrors[0] === 45 && state.laserMirrors[1] === 135 && state.laserMirrors[2] === 90 && state.laserFilter === 'MAGENTA') {
+                sfx.unlock();
+                resetErrorStreak();
+                state.flags.laserSolved = true;
+                addItem('screwdriver');
+                closeModal();
+                renderScene();
+                setMessage("🔺 마젠타 레이저 빔이 수광 센서에 정확히 적중했습니다! 공구함이 열리며 [정밀 십자 드라이버]를 획득했습니다!", true);
+            } else {
+                triggerPenalty(15, 30, "레이저 빔이 벽면 경보 센서를 건드렸습니다! 반사각(45°, 135°, 90°)과 마젠타 필터를 확인하세요.");
+            }
+        }
+
+        // (7) 남쪽 괘종시계 하단 배터리 & 시계/태엽 동기화
+        function interactClockBottom() {
+            if (state.flags.clockBatteryTaken) {
+                sfx.click();
+                setMessage("시계 하단 배터리함은 비어 있습니다.");
+                return;
+            }
+            if (state.selectedItem === 'screwdriver') {
+                sfx.unlock();
+                resetErrorStreak();
+                state.flags.clockBatteryTaken = true;
+                addItem('battery');
+                renderScene();
+                setMessage("🪛 [정밀 십자 드라이버]로 나사를 풀어 [9V 리튬 배터리]를 회수했습니다!", true);
+            } else {
+                sfx.click();
+                setMessage("나사로 단단히 고정되어 있습니다. 정밀 십자 드라이버를 장착해 사용하세요.");
+            }
+        }
+
+        function openClockModal() {
+            sfx.click();
+            if (state.flags.clockSolved) {
+                setMessage("괘종시계 비밀 수납함은 이미 개방되었습니다.");
+                return;
+            }
+            document.getElementById('modal-title').textContent = "🕰️ 대형 괘종시계 시각 & 태엽 제어";
+            document.getElementById('modal-body').innerHTML = `
+                <p class="text-xs text-slate-300">마이크로필름 일지에 기록된 정확한 시각과 태엽 횟수를 맞춘 뒤 동기화하세요.</p>
+                <div class="bg-slate-950 border border-slate-700 rounded-xl p-4 text-center space-y-3">
+                    <div id="m-clock-time" class="font-mono-code text-3xl font-black text-amber-400">
+                        ${String(state.clockHour).padStart(2, '0')} : ${String(state.clockMinute).padStart(2, '0')}
+                    </div>
+                    <div class="flex justify-center gap-2">
+                        <button onclick="modClock(1, 0)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">+1 시간</button>
+                        <button onclick="modClock(0, 10)" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">+10 분</button>
+                    </div>
+                    <div class="pt-2 border-t border-slate-800 flex items-center justify-between">
+                        <span class="text-xs text-slate-300">태엽 감은 횟수: <strong id="m-clock-winds" class="text-cyan-400 font-mono-code">${state.clockWinds}회</strong></span>
+                        <div class="flex gap-1.5">
+                            <button onclick="modWinds(1)" class="px-2.5 py-1 rounded bg-cyan-900/80 hover:bg-cyan-800 text-xs font-bold text-cyan-100">태엽 감기 (+1)</button>
+                            <button onclick="modWinds(0)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-300">초기화</button>
+                        </div>
+                    </div>
+                </div>
+                <button onclick="verifyClockPuzzle()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">
+                    시계 동기화 레버 당기기
+                </button>
+            `;
+            document.getElementById('puzzle-modal').classList.remove('hidden');
+        }
+
+        function modClock(h, m) {
+            sfx.click();
+            if (h) state.clockHour = (state.clockHour % 12) + 1;
+            if (m) state.clockMinute = (state.clockMinute + m) % 60;
+            document.getElementById('m-clock-time').textContent =
+                `${String(state.clockHour).padStart(2, '0')} : ${String(state.clockMinute).padStart(2, '0')}`;
+            renderScene();
+        }
+
+        function modWinds(delta) {
+            sfx.click();
+            state.clockWinds = delta === 0 ? 0 : (state.clockWinds + 1) % 10;
+            document.getElementById('m-clock-winds').textContent = `${state.clockWinds}회`;
+            renderScene();
+        }
+
+        function verifyClockPuzzle() {
+            if (state.clockHour === 4 && state.clockMinute === 20 && state.clockWinds === 5) {
+                sfx.unlock();
+                resetErrorStreak();
+                state.flags.clockSolved = true;
+                addItem('dial_key');
+                closeModal();
+                renderScene();
+                setMessage("🔔 댕-! 시계가 04:20에 동기화되며 비밀 칸에서 [금고 로터리 다이얼 키]가 나왔습니다!", true);
+            } else {
+                triggerPenalty(15, 30, "시계 시각(04:20) 또는 태엽 횟수(5회)가 틀려 방범 장치가 울렸습니다!");
+            }
+        }
+
+        // (8) 남쪽 칠판에 UV 라이트 사용
+        function interactUVBoard() {
+            if (state.flags.uvBoardRevealed) {
+                sfx.click();
+                setMessage("🟣 UV 칠판 해독 완료: 금고 수식(X=42, Y=17, Z=88) / 성좌 순서(⭐→🏹→👑→🐻)");
+                return;
+            }
+            if (state.selectedItem === 'uv_ready') {
+                sfx.unlock();
+                resetErrorStreak();
+                state.flags.uvBoardRevealed = true;
+                renderScene();
+                updateStatusUI();
+                setMessage("🟣 [작동하는 UV 라이트]를 비추자 칠판에 금고 수식(X, Y, Z)과 천문 성좌 순서가 선명하게 드러났습니다!", true);
+            } else {
+                sfx.click();
+                setMessage("특수 형광 코팅 칠판입니다. 배터리가 결합된 UV 라이트를 비춰야 합니다.");
+            }
+        }
+
+        // (9) 북쪽 천문 성좌 4단 자물쇠 (⭐7 - 🏹3 - 👑9 - 🐻4 -> 7394)
+        function openAstroLockModal() {
+            sfx.click();
+            if (state.flags.astroSolved) {
+                setMessage("천문 성좌 보관함은 이미 열려 있습니다.");
+                return;
+            }
+            const icons = ['⭐ 북극성', '🏹 오리온', '👑 카시오페이아', '🐻 큰곰자리'];
+            document.getElementById('modal-title').textContent = "🌌 천문 성좌 4단 암호 자물쇠";
+            document.getElementById('modal-body').innerHTML = `
+                <p class="text-xs text-slate-300">UV 칠판의 성좌 순서와 동쪽(E) 천문학 서적의 고유 번호를 대조해 4자리를 입력하세요.</p>
+                <div class="grid grid-cols-4 gap-2 my-2">
+                    ${[0,1,2,3].map(i => `
+                        <div class="bg-slate-950 border border-indigo-500/50 rounded-xl p-2 flex flex-col items-center">
+                            <span class="text-[10px] text-indigo-300 mb-1">${icons[i]}</span>
+                            <button onclick="stepAstroDigit(${i}, 1)" class="w-full py-1 bg-slate-800 rounded text-xs">▲</button>
+                            <span id="ast-dig-${i}" class="font-mono-code text-2xl font-bold text-amber-300 my-1">${state.astroDigits[i]}</span>
+                            <button onclick="stepAstroDigit(${i}, -1)" class="w-full py-1 bg-slate-800 rounded text-xs">▼</button>
+                        </div>
+                    `).join('')}
+                </div>
+                <button onclick="checkAstroLock()" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm">
+                    성좌 자물쇠 해제
+                </button>
+            `;
+            document.getElementById('puzzle-modal').classList.remove('hidden');
+        }
+
+        function stepAstroDigit(idx, d) {
+            sfx.click();
+            state.astroDigits[idx] = (state.astroDigits[idx] + d + 10) % 10;
+            document.getElementById(`ast-dig-${idx}`).textContent = state.astroDigits[idx];
+        }
+
+        function checkAstroLock() {
+            if (state.astroDigits.join('') === '7394') {
+                sfx.unlock();
+                resetErrorStreak();
+                state.flags.astroSolved = true;
+                addItem('osc_chip');
+                closeModal();
+                renderScene();
+                setMessage("🌌 성좌 자물쇠(7394)가 해제되었습니다! 안에서 [오실로스코프 동기화 칩]을 획득했습니다!", true);
+            } else {
+                triggerPenalty(15, 30, "성좌 암호가 일치하지 않습니다! 동쪽 책장의 4권의 천문학 책 번호를 확인하세요.");
+            }
+        }
+
+        // (10) 서쪽 오실로스코프 파형 동기화 (칩 장착 후 70Hz, 45V, 180도)
+        function openOscilloscopeModal() {
+            if (!state.flags.powerRestored) {
+                sfx.click();
+                setMessage("전력이 차단되어 오실로스코프 화면이 꺼져 있습니다.");
+                return;
+            }
+            sfx.click();
+            if (state.flags.oscSolved) {
+                setMessage("오실로스코프 파형이 동기화되어 동쪽 금고의 전자 잠금이 해제된 상태입니다.");
+                return;
+            }
+            if (!state.oscChipInserted) {
+                if (state.selectedItem === 'osc_chip') {
+                    sfx.pickup();
+                    state.oscChipInserted = true;
+                    removeItem('osc_chip');
+                    setMessage("💾 [오실로스코프 동기화 칩]을 슬롯에 장착했습니다! 이제 기준 파형값을 맞추세요.", true);
+                } else {
+                    setMessage("주파수 제어 칩 슬롯이 비어 있습니다. 북쪽 천문 성좌 보관함에서 칩을 먼저 얻으세요.");
+                    return;
+                }
+            }
+
+            document.getElementById('modal-title').textContent = "〰️ 고주파 오실로스코프 위상 동기화";
+            document.getElementById('modal-body').innerHTML = `
+                <p class="text-xs text-slate-300">마이크로필름 일지의 기준값(<strong>70Hz / 45V / 180°</strong>)에 맞춰 동쪽 금고의 전자 차단을 해제하세요.</p>
+                <div class="space-y-2.5 bg-slate-950 border border-slate-700 rounded-xl p-3 font-mono-code">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs text-teal-300">주파수 (Hz): <strong id="osc-f-val" class="text-white">${state.oscFreq}Hz</strong></span>
+                        <div class="flex gap-1.5">
+                            <button onclick="modOsc('f', -5)" class="px-2.5 py-1 bg-slate-800 rounded text-xs">-5</button>
+                            <button onclick="modOsc('f', 5)" class="px-2.5 py-1 bg-slate-800 rounded text-xs">+5</button>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs text-teal-300">진폭 (V): <strong id="osc-v-val" class="text-white">${state.oscVolt}V</strong></span>
+                        <div class="flex gap-1.5">
+                            <button onclick="modOsc('v', -5)" class="px-2.5 py-1 bg-slate-800 rounded text-xs">-5</button>
+                            <button onclick="modOsc('v', 5)" class="px-2.5 py-1 bg-slate-800 rounded text-xs">+5</button>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs text-teal-300">위상각 (°): <strong id="osc-p-val" class="text-white">${state.oscPhase}°</strong></span>
+                        <div class="flex gap-1.5">
+                            <button onclick="modOsc('p', -30)" class="px-2.5 py-1 bg-slate-800 rounded text-xs">-30°</button>
+                            <button onclick="modOsc('p', 30)" class="px-2.5 py-1 bg-slate-800 rounded text-xs">+30°</button>
+                        </div>
+                    </div>
+                </div>
+                <button onclick="verifyOscilloscope()" class="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-sm">
+                    동쪽 금고 전자 잠금 해제 신호 송신
+                </button>
+            `;
+            document.getElementById('puzzle-modal').classList.remove('hidden');
+        }
+
+        function modOsc(type, delta) {
+            sfx.click();
+            if (type === 'f') {
+                state.oscFreq = Math.max(40, Math.min(100, state.oscFreq + delta));
+                document.getElementById('osc-f-val').textContent = `${state.oscFreq}Hz`;
+            } else if (type === 'v') {
+                state.oscVolt = Math.max(15, Math.min(75, state.oscVolt + delta));
+                document.getElementById('osc-v-val').textContent = `${state.oscVolt}V`;
+            } else if (type === 'p') {
+                state.oscPhase = (state.oscPhase + delta + 360) % 360;
+                document.getElementById('osc-p-val').textContent = `${state.oscPhase}°`;
+            }
+        }
+
+        function verifyOscilloscope() {
+            if (state.oscFreq === 70 && state.oscVolt === 45 && state.oscPhase === 180) {
+                sfx.unlock();
+                resetErrorStreak();
+                state.flags.oscSolved = true;
+                closeModal();
+                renderScene();
+                updateStatusUI();
+                setMessage("〰️ 파형 동기화 완료! 동쪽(E) 중장갑 금고의 전자 잠금 장치가 해제되었습니다!", true);
+            } else {
+                triggerPenalty(15, 30, "파형 주파수·진폭·위상이 기준값(70Hz / 45V / 180°)과 어긋나 역전류가 발생했습니다!");
+            }
+        }
+
+        // (11) 동쪽 2중 잠금 중장갑 금고 (로터리 다이얼 R42-L17-R88 + 피보나치 역산 123)
+        function openEastVaultModal() {
+            if (!state.flags.oscSolved) {
+                sfx.click();
+                setMessage("금고에 고압 전자 잠금이 걸려 있습니다. 서쪽(W) 오실로스코프 파형을 먼저 동기화하세요.");
+                return;
+            }
+            sfx.click();
+            if (state.flags.safeFiboSolved) {
+                setMessage("중장갑 금고는 이미 완전히 개방되었습니다.");
+                return;
+            }
+
+            // 1차 로터리 다이얼 단계
+            if (!state.flags.safeDialSolved) {
+                if (!state.dialInserted) {
+                    if (state.selectedItem === 'dial_key') {
+                        sfx.unlock();
+                        state.dialInserted = true;
+                        removeItem('dial_key');
+                        renderScene();
+                        setMessage("⚙️ 금고 중앙에 [금고 로터리 다이얼 키]를 장착했습니다!", true);
+                    } else {
+                        setMessage("금고 중앙의 로터리 다이얼 손잡이가 비어 있습니다. 다이얼 키를 먼저 장착하세요.");
+                        return;
+                    }
+                }
+
+                document.getElementById('modal-title').textContent = "🎛️ 동쪽 금고 1차 로터리 다이얼";
+                document.getElementById('modal-body').innerHTML = `
+                    <p class="text-xs text-slate-300">UV 칠판의 수식 X, Y, Z를 계산해 [우(R) X → 좌(L) Y → 우(R) Z] 순서로 고정하세요.</p>
+                    <div class="bg-slate-950 border border-slate-700 rounded-xl p-4 text-center space-y-3">
+                        <div id="dial-step-label" class="text-xs font-bold text-amber-300">현재 진행: ${state.dialStep + 1} / 3 단계</div>
+                        <div class="w-24 h-24 mx-auto rounded-full bg-slate-900 border-4 border-amber-500/80 flex items-center justify-center">
+                            <span id="dial-num-display" class="font-mono-code text-3xl font-black text-white">${String(state.dialValue).padStart(2, '0')}</span>
+                        </div>
+                        <div class="flex justify-center gap-1.5">
+                            <button onclick="rotateDial(-10)" class="px-2 py-1.5 rounded bg-slate-800 text-xs font-bold">↺ -10</button>
+                            <button onclick="rotateDial(-1)" class="px-2 py-1.5 rounded bg-slate-800 text-xs font-bold">↺ -1</button>
+                            <button onclick="rotateDial(1)" class="px-2 py-1.5 rounded bg-slate-800 text-xs font-bold">↻ +1</button>
+                            <button onclick="rotateDial(10)" class="px-2 py-1.5 rounded bg-slate-800 text-xs font-bold">↻ +10</button>
+                        </div>
+                    </div>
+                    <button onclick="confirmDialStep()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">
+                        현재 눈금 고정
+                    </button>
+                `;
+                document.getElementById('puzzle-modal').classList.remove('hidden');
+                return;
+            }
+
+            // 2차 피보나치 역추적 금고 잠금 ((89 * 3) - 144 = 123)
+            showFibonacciVaultModal();
+        }
+
+        function rotateDial(delta) {
+            sfx.click();
+            state.dialValue = (state.dialValue + delta + 100) % 100;
+            document.getElementById('dial-num-display').textContent = String(state.dialValue).padStart(2, '0');
+        }
+
+        function confirmDialStep() {
+            const targets = [42, 17, 88];
+            if (state.dialValue === targets[state.dialStep]) {
+                sfx.pickup();
+                resetErrorStreak();
+                state.dialStep++;
+                if (state.dialStep === 3) {
+                    sfx.unlock();
+                    state.flags.safeDialSolved = true;
+                    renderScene();
+                    updateStatusUI();
+                    setMessage("🎛️ 1차 로터리 다이얼 해제 완료! 내부 2차 피보나치 보안 장치가 나타났습니다.", true);
+                    showFibonacciVaultModal();
+                } else {
+                    document.getElementById('dial-step-label').textContent = `현재 진행: ${state.dialStep + 1} / 3 단계 (통과!)`;
+                }
+            } else {
+                state.dialStep = 0;
+                state.dialValue = 0;
+                document.getElementById('dial-step-label').textContent = "오류! 처음(1 / 3 단계)부터 다시 맞추세요";
+                document.getElementById('dial-num-display').textContent = "00";
+                triggerPenalty(15, 30, "금고 다이얼 눈금이 어긋나 경보가 작동했습니다! (X=42, Y=17, Z=88)");
+            }
+        }
+
+        function showFibonacciVaultModal() {
+            document.getElementById('modal-title').textContent = "🔢 금고 2차 피보나치 역산 잠금";
+            document.getElementById('modal-body').innerHTML = `
+                <div class="bg-slate-950 border border-amber-500/40 rounded-xl p-3.5 space-y-2 text-xs sm:text-sm">
+                    <p class="text-slate-300">피보나치 수열: <span class="font-mono-code text-cyan-300">1, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144...</span></p>
+                    <p class="text-amber-300 font-bold">책장 메모 연산식: (11번째 항 × 3) - 12번째 항 = ?</p>
+                </div>
+                <input id="fibo-ans-input" type="text" maxlength="4" placeholder="정답 숫자 3자리 입력" class="w-full bg-slate-950 border-2 border-slate-600 focus:border-amber-400 rounded-xl p-3 text-center font-mono-code text-xl font-bold text-emerald-400 outline-none">
+                <button onclick="checkFibonacciVault()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm">
+                    금고 최종 개방
+                </button>
+            `;
+            document.getElementById('puzzle-modal').classList.remove('hidden');
+        }
+
+        function checkFibonacciVault() {
+            const val = document.getElementById('fibo-ans-input').value.trim();
+            if (val === '123') {
+                sfx.unlock();
+                resetErrorStreak();
+                state.flags.safeFiboSolved = true;
+                addItem('master_card');
+                addItem('keypad_memo');
+                closeModal();
+                renderScene();
+                setMessage("🎉 중장갑 금고가 완전히 열렸습니다! [마스터 보안 카드키]와 [최종 탈출 코드 메모]를 획득했습니다!", true);
+            } else {
+                triggerPenalty(20, 45, "피보나치 연산 오답입니다! (89 × 3 = 267, 267 - 144 = 123)");
+            }
+        }
+
+        // (12) 북쪽 최종 탈출구 이중 인증 (키패드 8514 + 마스터 카드키)
+        function openExitDoorModal() {
+            sfx.click();
+            state.doorKeypadInput = "";
+            document.getElementById('modal-title').textContent = "🚪 최종 탈출구 이중 보안 제어반";
+            document.getElementById('modal-body').innerHTML = `
+                <div class="space-y-3">
+                    <div class="bg-slate-950 border ${state.flags.doorCodeVerified ? 'border-emerald-500' : 'border-slate-700'} rounded-xl p-3">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-xs font-bold text-slate-200">1차 인증: 4자리 보안 코드</span>
+                            <span class="text-xs font-bold ${state.flags.doorCodeVerified ? 'text-emerald-400' : 'text-rose-400'}">
+                                ${state.flags.doorCodeVerified ? '✅ 인증 완료' : '🔒 대기 중'}
+                            </span>
+                        </div>
+                        ${state.flags.doorCodeVerified ? '' : `
+                            <div id="exit-pad-disp" class="bg-slate-900 rounded-lg py-2 text-center font-mono-code text-2xl font-black tracking-[0.4em] text-amber-300 mb-2">----</div>
+                            <div class="grid grid-cols-3 gap-1.5">
+                                ${[1,2,3,4,5,6,7,8,9,'C',0,'OK'].map(k => `
+                                    <button onclick="pressExitPad('${k}')" class="py-2 rounded-lg font-mono-code font-bold text-sm ${
+                                        k === 'OK' ? 'bg-emerald-600 text-white' : k === 'C' ? 'bg-rose-900 text-rose-200' : 'bg-slate-800 text-slate-200'
+                                    }">${k}</button>
+                                `).join('')}
+                            </div>
+                        `}
+                    </div>
+
+                    <div class="bg-slate-950 border ${state.flags.doorCardVerified ? 'border-emerald-500' : 'border-slate-700'} rounded-xl p-3 flex items-center justify-between">
+                        <div>
+                            <div class="text-xs font-bold text-slate-200">2차 인증: 마스터 카드 리더기</div>
+                            <div class="text-[11px] text-slate-400">금고에서 얻은 카드키를 태그하세요</div>
+                        </div>
+                        <button onclick="swipeMasterCard()" class="px-3 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold">
+                            💳 카드 태그하기
+                        </button>
+                    </div>
+                </div>
+            `;
+            document.getElementById('puzzle-modal').classList.remove('hidden');
+        }
+
+        function pressExitPad(k) {
+            if (k === 'C') {
+                sfx.click();
+                state.doorKeypadInput = "";
+            } else if (k === 'OK') {
+                if (state.doorKeypadInput === '8514') {
+                    sfx.unlock();
+                    resetErrorStreak();
+                    state.flags.doorCodeVerified = true;
+                    renderScene();
+                    updateStatusUI();
+                    checkAllEscapeConditions();
+                    if (!state.flags.doorCardVerified) openExitDoorModal();
+                    return;
+                } else {
+                    state.doorKeypadInput = "";
+                    triggerPenalty(25, 60, "탈출구 보안 코드가 틀렸습니다! 최종 방범 경보가 울립니다!");
+                }
+            } else if (state.doorKeypadInput.length < 4) {
+                sfx.click();
+                state.doorKeypadInput += k;
+            }
+            const d = document.getElementById('exit-pad-disp');
+            if (d) d.textContent = state.doorKeypadInput.padEnd(4, '-');
+        }
+
+        function swipeMasterCard() {
+            if (state.inventory.includes('master_card')) {
+                sfx.unlock();
+                resetErrorStreak();
+                state.flags.doorCardVerified = true;
+                renderScene();
+                updateStatusUI();
+                checkAllEscapeConditions();
+                if (!state.flags.doorCodeVerified) {
+                    setMessage("💳 마스터 카드키 인증 완료! 이제 1차 키패드 코드(8514)를 입력하세요.", true);
+                    openExitDoorModal();
+                }
+            } else {
+                sfx.click();
+                setMessage("마스터 보안 카드키를 보유하고 있지 않습니다. 동쪽 중장갑 금고를 먼저 개방하세요.");
+            }
+        }
+
+        function checkAllEscapeConditions() {
+            if (state.flags.doorCodeVerified && state.flags.doorCardVerified) {
+                closeModal();
+                clearInterval(state.timerInterval);
+                sfx.unlock();
+
+                let rank = 'C';
+                if (state.secondsElapsed <= 720 && state.alarmLevel <= 20 && state.hintsViewed <= 2) rank = 'S';
+                else if (state.secondsElapsed <= 900 && state.alarmLevel <= 50 && state.hintsViewed <= 4) rank = 'A';
+                else if (state.alarmLevel < 100) rank = 'B';
+
+                document.getElementById('final-rank').textContent = rank;
+                document.getElementById('final-time').textContent = formatTime(state.secondsElapsed);
+                document.getElementById('final-alarm').textContent = `${state.alarmLevel}%`;
+                document.getElementById('final-hints').textContent = `${state.hintsViewed}회`;
+                document.getElementById('victory-modal').classList.remove('hidden');
+            }
+        }
+
+        function closeModal() {
+            sfx.click();
+            document.getElementById('puzzle-modal').classList.add('hidden');
+        }
+
+        /* =========================================================================
+           9. 12단계 추리 가이드 힌트 모달
+           ========================================================================= */
+        function openHintModal() {
+            sfx.click();
+            state.hintsViewed++;
+            document.getElementById('hint-count-label').textContent = `누적 힌트 열람: ${state.hintsViewed}회`;
+
+            const steps = [
+                { done: state.flags.memoCombined, title: "1단계: 메모 조각 A·B 복원", text: "서쪽(W) 서류철과 동쪽(E) 책장에서 메모 A, B를 얻은 뒤 인벤토리에서 차례로 클릭해 합치세요." },
+                { done: state.flags.acidCrafted, title: "2단계: 화학 pH 시약대 배합", text: "서쪽(W) 시약대에서 [시약 B(pH 11) → 시약 C(pH 3) → 시약 A(완충제)] 순서로 투입해 부식 용액을 만드세요." },
+                { done: state.flags.ventOpened, title: "3단계: 북쪽 환기구 개방", text: "강산성 부식 용액을 장착해 북쪽(N) 천장 환기구를 녹이고 [보안 마이크로필름]을 얻으세요." },
+                { done: state.flags.powerRestored, title: "4단계: 모스 부호 & 2진수 배전반", text: "남쪽(S) 모스 부호 '-.-. ..-.'는 16진수 'CF'(207)입니다. 8비트 2진수 [11001111]을 배전반에 입력해 전력을 복구하세요." },
+                { done: state.flags.filmAnalyzed && state.flags.foundUvEmpty, title: "5단계: 마이크로필름 판독 & UV 손전등", text: "북쪽(N) 판독기에 필름을 넣고, 전력이 들어온 서쪽(W) 책상 서랍을 열어 방전된 UV 손전등을 얻으세요." },
+                { done: state.flags.laserSolved, title: "6단계: 레이저 광학 프리즘", text: "서쪽(W) 레이저 장치의 거울 각도를 [45°, 135°, 90°], 필터를 [MAGENTA]로 맞춰 드라이버를 얻으세요." },
+                { done: state.flags.clockSolved && state.flags.uvAssembled, title: "7단계: 괘종시계 & UV 라이트 완성", text: "남쪽(S) 시계 하단을 드라이버로 열어 배터리를 얻어 UV 손전등과 합치고, 시계를 [04:20] 및 태엽 [5회]로 맞춰 다이얼 키를 얻으세요." },
+                { done: state.flags.uvBoardRevealed && state.flags.astroSolved, title: "8단계: UV 칠판 & 천문 성좌 자물쇠", text: "남쪽(S) 칠판에 UV 라이트를 비춰 단서를 보고, 북쪽(N) 성좌 자물쇠에 [7394]를 입력해 오실로스코프 칩을 얻으세요." },
+                { done: state.flags.oscSolved, title: "9단계: 오실로스코프 파형 동기화", text: "서쪽(W) 오실로스코프에 칩을 꽂고 [70Hz / 45V / 180°]로 맞춰 동쪽 금고의 전자 잠금을 해제하세요." },
+                { done: state.flags.safeFiboSolved, title: "10단계: 동쪽 2중 잠금 금고", text: "다이얼 키를 꽂고 [우 42 → 좌 17 → 우 88]을 맞춘 뒤, 피보나치 역산 정답 [123]을 입력해 마스터 카드키와 코드 메모를 얻으세요." },
+                { done: state.flags.doorCodeVerified && state.flags.doorCardVerified, title: "11단계: 최종 탈출구 이중 인증", text: "북쪽(N) 탈출구 제어반에 키패드 코드 [8514]를 입력하고 마스터 카드키를 태그하면 탈출 성공입니다!" }
+            ];
+
+            document.getElementById('hint-list').innerHTML = steps.map(s => `
+                <div class="p-2.5 rounded-xl border ${s.done ? 'bg-emerald-950/30 border-emerald-700/50 text-slate-400' : 'bg-slate-950 border-indigo-500/50 text-slate-200'}">
+                    <div class="flex justify-between text-xs font-bold mb-0.5">
+                        <span class="${s.done ? 'text-emerald-400' : 'text-indigo-300'}">${s.title}</span>
+                        <span>${s.done ? '✅ 완료' : '🔍 진행 중'}</span>
+                    </div>
+                    <p class="text-[11px] leading-relaxed">${s.text}</p>
+                </div>
+            `).join('');
+
+            document.getElementById('hint-modal').classList.remove('hidden');
+        }
+
+        function closeHintModal() {
+            sfx.click();
+            document.getElementById('hint-modal').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
